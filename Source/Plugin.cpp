@@ -4,7 +4,7 @@ using APVTS = AudioProcessorValueTreeState;
 
 static const char* knobIds[] = { "decay", "predelay", "low", "high", "shimmer", "mix" };
 static const char* knobNames[] = { "DECAY", "PRE-DELAY", "LOW", "HIGH", "SHIMMER", "MIX" };
-static const char* soundIds[] = { "decay", "predelay", "low", "high", "shimmer", "mix", "verb", "mod" };
+static const char* soundIds[] = { "decay", "predelay", "low", "high", "shimmer", "mix", "verb", "io", "mod", "on" };
 
 static APVTS::ParameterLayout layout()
 {
@@ -231,8 +231,10 @@ struct Amp : AudioProcessor
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
             for (int c = 0; c < 2; ++c)
+            {
                 const float shimmerWet = shimmerOut[c] * shim * 0.65f;
                 w[c] = hi[c].processSample (lo[c].processSample (out[c] + shimmerWet)) * wetTailGain;
+            }
             if (mono) w[0] = w[1] = 0.5f * (w[0] + w[1]);
             // Linked stereo peak control: instant attack, smooth release. This keeps
             // extreme DECAY/SHIMMER settings from sending clipped peaks into the DAW.
