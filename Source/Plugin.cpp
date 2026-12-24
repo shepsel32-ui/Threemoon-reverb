@@ -310,7 +310,7 @@ struct Amp : AudioProcessor
                     const float grainCloud = grainWindowSum > 0.001f ? grainSum / grainWindowSum : 0.0f;
                     // Keep the original Release 1 pitch-shifted shimmer as the
                     // dominant voice, with a restrained granular layer for texture.
-                    shimmerTone = 0.85f * shimmerTone + 0.15f * grainCloud;
+                    shimmerTone = 0.62f * shimmerTone + 0.38f * grainCloud;
                 }
                 if (v ("shimmer_angelic") > 0.5f)
                     shimmerTone = 0.85f * shimmerTone + 0.15f * std::tanh (shimmerTone * 2.0f);
