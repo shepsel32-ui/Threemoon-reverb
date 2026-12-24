@@ -629,114 +629,100 @@ struct Editor : AudioProcessorEditor, Timer
         Graphics::ScopedSaveState saved (g);
         g.addTransform (AffineTransform::scale (scale));
 
-        // Deep-space blue base with a softly illuminated centre.
-        auto area = Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f).reduced (4.0f);
-        g.setGradientFill (ColourGradient (Colour (0xff02091e), 0.0f, 0.0f,
-                                           Colour (0xff01051a), 900.0f, 900.0f, false));
-        g.fillRoundedRectangle (area, 18.0f);
-        auto glow = [&g] (float x, float y, float w, float h, Colour c)
+        const auto panel = Rectangle<float> (2.0f, 2.0f, 896.0f, 896.0f);
+        g.setColour (Colour (0xff020817));
+        g.fillRoundedRectangle (panel, 18.0f);
+
+        // Flat, illustrated deep-space backdrop matching the supplied revision.
+        auto ellipseGradient = [&g] (Rectangle<float> r, Colour inner, Colour outer)
         {
-            auto r = Rectangle<float> (w, h).withCentre ({ x, y });
-            g.setGradientFill (ColourGradient (c.withAlpha (0.0f), x, y,
-                                               c.withAlpha (0.25f), x + w * 0.34f, y + h * 0.34f, true));
+            g.setGradientFill (ColourGradient (inner, r.getCentreX() - r.getWidth() * 0.22f,
+                                               r.getY() + r.getHeight() * 0.16f,
+                                               outer, r.getRight(), r.getBottom(), true));
             g.fillEllipse (r);
         };
-        glow (450, 470, 610, 780, Colour (0xff087cff));
-        glow (450, 520, 260, 620, Colour (0xff20b8ff));
-        glow (170, 300, 340, 500, Colour (0xff155bd4));
-        glow (760, 280, 300, 480, Colour (0xff2468e9));
+        ellipseGradient ({ 12, 48, 300, 520 }, Colour (0xff0c2458), Colour (0xff061331));
+        ellipseGradient ({ 590, 38, 300, 500 }, Colour (0xff0d2457), Colour (0xff06132e));
+        ellipseGradient ({ 245, 80, 410, 680 }, Colour (0xff071d49), Colour (0xff06142f));
+        ellipseGradient ({ 315, 210, 270, 470 }, Colour (0xff07517d), Colour (0xff09264c));
 
-        // A diagonal, cloud-like nebula gives the panel its Milky Way backdrop.
-        for (int i = 0; i < 18; ++i)
+        // Tiny stars and a handful of restrained cross-shaped glints.
+        Random stars (0x4d6f31u);
+        for (int i = 0; i < 300; ++i)
         {
-            const float t = (float) i / 17.0f;
-            const float x = 120.0f + t * 660.0f;
-            const float y = 720.0f - t * 520.0f;
-            const float w = 170.0f + 70.0f * std::sin (t * MathConstants<float>::pi);
-            const float h = 78.0f + 34.0f * std::cos (t * MathConstants<float>::pi);
-            auto r = Rectangle<float> (w, h).withCentre ({ x, y });
-            g.setGradientFill (ColourGradient (Colour (0xff36baff).withAlpha (0.015f), r.getX(), r.getY(),
-                                               Colour (0xff9a7bff).withAlpha (0.19f), r.getRight(), r.getBottom(), true));
-            g.fillEllipse (r);
+            const float x = 12.0f + stars.nextFloat() * 876.0f;
+            const float y = 12.0f + stars.nextFloat() * 865.0f;
+            const float r = 0.45f + stars.nextFloat() * 1.0f;
+            g.setColour (Colour (0xffd9eaff).withAlpha (0.18f + stars.nextFloat() * 0.55f));
+            g.fillEllipse (x, y, r, r);
+        }
+        for (auto p : { Point<float> (115, 108), Point<float> (255, 60), Point<float> (645, 86),
+                        Point<float> (785, 148), Point<float> (305, 690), Point<float> (600, 710) })
+        {
+            g.setColour (Colour (0xffb9d9ff).withAlpha (0.65f));
+            g.drawLine (p.x - 9, p.y, p.x + 9, p.y, 1.0f);
+            g.drawLine (p.x, p.y - 9, p.x, p.y + 9, 1.0f);
         }
 
-        // Fine star field, deterministic so the artwork does not flicker while audio plays.
-        Random stars (0x3a71u);
-        for (int i = 0; i < 420; ++i)
+        // Stylised Saturn rings recede behind the centre planet.
+        for (int i = 0; i < 11; ++i)
         {
-            const float x = 14.0f + stars.nextFloat() * 872.0f;
-            const float y = 14.0f + stars.nextFloat() * 872.0f;
-            const float radius = 0.45f + stars.nextFloat() * 1.45f;
-            const float alpha = 0.22f + stars.nextFloat() * 0.72f;
-            g.setColour (Colour (0xffd8edff).withAlpha (alpha));
-            g.fillEllipse (x, y, radius, radius);
-        }
-        for (auto p : { Point<float> (120, 110), Point<float> (260, 62), Point<float> (650, 88),
-                        Point<float> (790, 150), Point<float> (85, 590), Point<float> (820, 580),
-                        Point<float> (310, 690), Point<float> (585, 730) })
-        {
-            g.setColour (Colour (0xff9bdcff).withAlpha (0.65f));
-            g.drawLine (p.x - 10, p.y, p.x + 10, p.y, 1.0f);
-            g.drawLine (p.x, p.y - 10, p.x, p.y + 10, 1.0f);
-            g.fillEllipse (p.x - 2, p.y - 2, 4, 4);
+            const float y = 190.0f + i * 31.0f;
+            const float w = 345.0f - i * 8.0f;
+            const float h = 48.0f - i * 1.1f;
+            auto ring = Rectangle<float> (w, h).withCentre ({ 450.0f, y });
+            g.setColour (Colour (i % 2 == 0 ? 0xff514d9c : 0xff3a438d).withAlpha (0.30f));
+            g.fillEllipse (ring);
+            g.setColour (Colour (0xff7a79c9).withAlpha (0.10f));
+            g.drawEllipse (ring, 1.0f);
         }
 
-        // Small three-phase moon motif above the two selector switches.
+        // Three moon phases at the top edge.
         auto moon = [&g] (float x, float y, float radius, bool crescent)
         {
             auto r = Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ x, y });
-            g.setGradientFill (ColourGradient (Colour (0xfff8fdff), r.getX(), r.getY(),
-                                               Colour (0xff9abce4), r.getRight(), r.getBottom(), true));
+            g.setGradientFill (ColourGradient (Colour (0xfff5fbff), r.getX(), r.getY(),
+                                               Colour (0xffb8cde8), r.getRight(), r.getBottom(), true));
             g.fillEllipse (r);
             if (crescent)
             {
-                g.setColour (Colour (0xff071632));
-                g.fillEllipse (Rectangle<float> (radius * 1.75f, radius * 2.1f).withCentre ({ x + radius * 0.58f, y - radius * 0.04f }));
-            }
-            else
-            {
-                g.setColour (Colours::white.withAlpha (0.25f));
-                g.fillEllipse (r.reduced (radius * 0.28f));
+                g.setColour (Colour (0xff06142d));
+                g.fillEllipse (Rectangle<float> (radius * 1.7f, radius * 2.05f)
+                                   .withCentre ({ x + radius * 0.58f, y - radius * 0.02f }));
             }
         };
-        moon (360, 52, 27, true); moon (450, 52, 35, false); moon (540, 52, 27, true);
+        moon (365, 48, 25, true);
+        moon (450, 48, 35, false);
+        moon (535, 48, 25, true);
 
-        // Distant planetary bodies along the lower sides and a blue planetary horizon.
-        auto planet = [&g] (float x, float y, float radius, Colour edge, Colour centre)
-        {
-            auto r = Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ x, y });
-            g.setColour (edge.withAlpha (0.22f));
-            g.fillEllipse (r.expanded (7.0f));
-            g.setGradientFill (ColourGradient (centre, x - radius * 0.35f, y - radius * 0.55f,
-                                               edge, x + radius * 0.75f, y + radius * 0.65f, true));
-            g.fillEllipse (r);
-            g.setColour (Colours::white.withAlpha (0.16f));
-            g.drawEllipse (r.reduced (2.0f), 1.2f);
-        };
-        planet (12, 620, 105, Colour (0xff1a9cff), Colour (0xff164b91));
-        planet (888, 620, 102, Colour (0xffd9b8a0), Colour (0xff725b70));
-        planet (270, 552, 24, Colour (0xff8e9bc9), Colour (0xff18264e));
+        // Side planets, partially cropped by the enclosure.
+        ellipseGradient ({ -92, 520, 210, 210 }, Colour (0xff087dd0), Colour (0xff06427e));
+        g.setColour (Colour (0xff36b9ff).withAlpha (0.55f));
+        g.drawEllipse ({ -92, 520, 210, 210 }, 2.0f);
+        ellipseGradient ({ 790, 520, 205, 205 }, Colour (0xffb58b91), Colour (0xff59465d));
+        g.setColour (Colour (0xffd9b5bb).withAlpha (0.45f));
+        g.drawEllipse ({ 790, 520, 205, 205 }, 2.0f);
+        ellipseGradient ({ 240, 525, 50, 50 }, Colour (0xffa4a6d0), Colour (0xff343d68));
 
-        // Curved blue planet rising behind the logo.
-        auto horizon = Rectangle<float> (1030.0f, 330.0f).withCentre ({ 450.0f, 885.0f });
-        g.setGradientFill (ColourGradient (Colour (0xffa8e8ff), 450.0f, 715.0f,
-                                           Colour (0xff063c9a), 450.0f, 900.0f, false));
+        // Bright blue planetary horizon rises from the lower edge.
+        auto horizon = Rectangle<float> (1120.0f, 355.0f).withCentre ({ 450.0f, 890.0f });
+        g.setGradientFill (ColourGradient (Colour (0xffa3dcff), 450.0f, 720.0f,
+                                           Colour (0xff0860b7), 450.0f, 900.0f, false));
         g.fillEllipse (horizon);
-        g.setColour (Colour (0xffd7f6ff).withAlpha (0.72f));
+        g.setColour (Colour (0xffd4f0ff).withAlpha (0.72f));
         Path horizonRim;
         horizonRim.addArc (horizon.getX(), horizon.getY(), horizon.getWidth(), horizon.getHeight(),
                            MathConstants<float>::pi, MathConstants<float>::twoPi);
-        g.strokePath (horizonRim, PathStrokeType (3.0f));
-        glow (450, 825, 760, 115, Colour (0xff168bff));
+        g.strokePath (horizonRim, PathStrokeType (2.0f));
 
-        // Fine double-line chrome frame.
-        g.setColour (Colour (0xffa8d9ff).withAlpha (0.95f));
-        g.drawRoundedRectangle (area, 18.0f, 2.2f);
-        g.setColour (Colour (0xffe9f5ff).withAlpha (0.65f));
-        g.drawRoundedRectangle (area.reduced (4.0f), 15.0f, 1.0f);
+        // The chrome outline frames the faceplate.
+        g.setColour (Colour (0xffb9d8f3).withAlpha (0.9f));
+        g.drawRoundedRectangle (panel, 18.0f, 2.0f);
+        g.setColour (Colour (0xffe5f2ff).withAlpha (0.48f));
+        g.drawRoundedRectangle (panel.reduced (4.0f), 15.0f, 1.0f);
 
-        // Panel typography and status indicators.
-        g.setColour (Colour (0xfff7f8ff));
+        // Labels sit clear of the physical controls and match the reference layout.
+        g.setColour (Colour (0xfff2f5fc));
         g.setFont (FontOptions (18.0f, Font::bold));
         g.drawText ("DECAY", 105, 260, 155, 30, Justification::centred);
         g.drawText ("PRE-DELAY", 105, 460, 155, 30, Justification::centred);
@@ -745,16 +731,20 @@ struct Editor : AudioProcessorEditor, Timer
         g.drawText ("SHIMMER", 625, 460, 155, 30, Justification::centred);
         g.drawText ("MIX", 625, 260, 155, 30, Justification::centred);
 
-        g.setFont (FontOptions (55.0f, Font::bold));
-        g.drawText ("Threemoon", 270, 665, 360, 70, Justification::centred);
-        g.setFont (FontOptions (18.0f, Font::bold));
-        g.drawText ("R  E  V  E  R  B", 345, 735, 210, 30, Justification::centred);
-        g.drawLine (275, 750, 350, 750, 1.0f);
-        g.drawLine (550, 750, 625, 750, 1.0f);
+        g.setFont (FontOptions (48.0f, Font::bold));
+        g.drawText ("Threemoon", 270, 680, 360, 58, Justification::centred);
+        g.setFont (FontOptions (16.0f, Font::bold));
+        g.drawText ("R  E  V  E  R  B", 345, 742, 210, 24, Justification::centred);
+        g.setColour (Colour (0xffe5f2ff).withAlpha (0.7f));
+        g.drawLine (275, 754, 350, 754, 1.0f);
+        g.drawLine (550, 754, 625, 754, 1.0f);
+        g.setColour (Colour (0xfff2f5fc));
+        g.setFont (FontOptions (16.0f, Font::bold));
         g.drawText ("FAV", 145, 555, 105, 25, Justification::centred);
         g.drawText ("ON", 650, 555, 105, 25, Justification::centred);
-        led (g, 197, 600, amp.favOn()); led (g, 707, 600, amp.v ("on") > 0.5f);
-    }};
+        led (g, 197, 600, amp.favOn());
+        led (g, 707, 600, amp.v ("on") > 0.5f);
+    };
 
 AudioProcessorEditor* Amp::createEditor() { return new Editor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Amp(); }
