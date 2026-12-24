@@ -663,10 +663,8 @@ struct Editor : AudioProcessorEditor, Timer
             g.fillEllipse (x - 4.0f, y - 5.0f, 5.0f, 4.0f);
         }
     }
-        void paint (Graphics& g) override
+            void paint (Graphics& g) override
     {
-        // Faceplate, physical knob artwork and all indicators share one scaled
-        // 900x900 coordinate system so resizing cannot separate the controls.
         const float scale = jmin ((float) getWidth() / 900.0f,
                                   (float) getHeight() / 900.0f);
         const float offsetX = (getWidth() - 900.0f * scale) * 0.5f;
@@ -679,12 +677,7 @@ struct Editor : AudioProcessorEditor, Timer
         if (originalArtwork.isValid())
             g.drawImage (originalArtwork, Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f));
         else
-        {
             g.fillAll (Colours::black);
-            g.setColour (Colours::white);
-            g.drawFittedText ("Threemoon artwork could not be loaded", Rectangle<int> (0, 0, 900, 900),
-                              Justification::centred, 1);
-        }
 
         static const Image knobArtwork = [] ()
         {
@@ -708,19 +701,16 @@ struct Editor : AudioProcessorEditor, Timer
             {
                 const float cx = knobCentres[i][0], cy = knobCentres[i][1];
                 const float p = jlimit (0.0f, 1.0f, amp.v (knobIds[i]) / 10.0f);
-                const float rotation = MathConstants<float>::halfPi
-                                     + p * MathConstants<float>::pi * 1.5f;
+                const float angle = MathConstants<float>::pi * 0.75f
+                                  + p * MathConstants<float>::pi * 1.5f;
                 const auto transform = AffineTransform::translation
                     (-knobArtwork.getWidth() * 0.5f, -knobArtwork.getHeight() * 0.5f)
                     .scaled (imageScale)
-                    .rotated (rotation)
+                    .rotated (angle)
                     .translated (cx, cy);
                 g.drawImageTransformed (knobArtwork, transform, false);
             }
         }
-
-        led (g, 193.0f, 594.0f, amp.favOn());
-        led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
     }
 };
 
