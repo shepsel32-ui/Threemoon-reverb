@@ -39,6 +39,8 @@ struct Amp : AudioProcessor
     dsp::IIR::Filter<float> lo[2], hi[2];
     SmoothedValue<float> dry, wet, preT, shimmerFeedback, feedbackGain[8];
     float limiterGain = 1.0f;
+    float wetTailGain = 1.0f;
+    int inputSilenceSamples = 0;
     double sr = 44100;
 
     Amp() : AudioProcessor (BusesProperties().withInput ("In", AudioChannelSet::stereo()).withOutput ("Out", AudioChannelSet::stereo())) {}
@@ -103,6 +105,8 @@ struct Amp : AudioProcessor
         shimmerFeedback.reset (sr, 0.05);
         for (auto& gain : feedbackGain) gain.reset (sr, 0.05);
         limiterGain = 1.0f;
+        wetTailGain = 1.0f;
+        inputSilenceSamples = 0;
     }
     void releaseResources() override {}
 
@@ -139,11 +143,28 @@ struct Amp : AudioProcessor
         // Keep pitch-shifted regeneration conservative and ramp it smoothly.
         shimmerFeedback.setTargetValue (shim * 0.25f);
         const float win = 80.0f * ms;
+        // Let the complete pre-delay content pass, then preserve most of the
+        // natural decay before gently fading only the wet output. DECAY sets
+        // the main timing; SHIMMER extends the hold and fade for its longer tail.
+        const int tailHoldSamples = jmax (1, roundToInt ((rt * 0.70f + v ("predelay") * 0.025f + rt * 0.10f * shim) * (float) sr));
+        const int tailFadeSamples = jmax (1, roundToInt (rt * (0.35f + 0.25f * shim) * (float) sr));
 
         for (int n = 0; n < buf.getNumSamples(); ++n)
         {
             float in[2] = { buf.getSample (0, n), stereo ? buf.getSample (1, n) : buf.getSample (0, n) };
             if (mono) in[0] = in[1] = 0.5f * (in[0] + in[1]);
+            // Detect input silence only; never gate or clear the reverb feedback.
+            const float inputPeak = jmax (std::abs (in[0]), std::abs (in[1]));
+            if (inputPeak > 0.00008f) inputSilenceSamples = 0;
+            else if (inputSilenceSamples < std::numeric_limits<int>::max() - 1) ++inputSilenceSamples;
+            if (inputSilenceSamples <= tailHoldSamples)
+                wetTailGain += (1.0f - wetTailGain) * 0.0025f;
+            else
+            {
+                const float fadeProgress = jlimit (0.0f, 1.0f,
+                    (float) (inputSilenceSamples - tailHoldSamples) / (float) tailFadeSamples);
+                wetTailGain = jmin (wetTailGain, 1.0f - fadeProgress);
+            }
             lfo += MathConstants<float>::twoPi * 0.8f / (float) sr;
             if (lfo > MathConstants<float>::twoPi) lfo -= MathConstants<float>::twoPi;
             const float p = preT.getNextValue();
@@ -188,7 +209,8 @@ struct Amp : AudioProcessor
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
-            for (int c = 0; c < 2; ++c) w[c] = hi[c].processSample (lo[c].processSample (out[c]));
+            for (int c = 0; c < 2; ++c)
+                w[c] = hi[c].processSample (lo[c].processSample (out[c])) * wetTailGain;
             if (mono) w[0] = w[1] = 0.5f * (w[0] + w[1]);
             // Linked stereo peak control: instant attack, smooth release. This keeps
             // extreme DECAY/SHIMMER settings from sending clipped peaks into the DAW.
