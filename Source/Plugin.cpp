@@ -54,7 +54,7 @@ struct GrainVoice
 struct Amp : AudioProcessor
 {
     APVTS apvts { *this, nullptr, "THREMOON", layout() };
-    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2], grainBuffer[2];
+    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2], grainBuffer[2], shimmerLoop[2];
     GrainVoice grainVoices[2][6];
     int grainVoiceWrite[2] {};
     int grainSpawnCountdown = 0;
@@ -120,7 +120,7 @@ struct Amp : AudioProcessor
         sr = rate;
         for (int c = 0; c < 2; ++c)
         {
-            pre[c].size (sr * 0.3); vib[c].size (sr * 0.02); pitch[c].size (sr * 0.1);
+            pre[c].size (sr * 0.3); vib[c].size (sr * 0.02); pitch[c].size (sr * 0.1); shimmerLoop[c].size (sr * 0.25);
             grainBuffer[c].size (sr * 0.5);
             for (auto& voice : grainVoices[c]) voice = {};
             grainVoiceWrite[c] = 0;
@@ -221,7 +221,8 @@ struct Amp : AudioProcessor
             float feed[2];
             for (int c = 0; c < 2; ++c)
             {
-                pre[c].write (in[c] + fb[c]);
+                // Keep SHIMMER feedback out of the main input/DECAY feedback path.
+                pre[c].write (in[c]);
                 float s = pre[c].read (p);
                 vib[c].write (s);
                 if (mod == 2) s = vib[c].read (3.0f * ms + std::sin (lfo * 2 + (float) c) * ms);
@@ -250,14 +251,17 @@ struct Amp : AudioProcessor
             // pitch-shifted regeneration feeding back into the input. This
             // prevents the shimmer cross-loop from building energy after the
             // player stops, while leaving the main DECAY feedback path intact.
-            const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
-            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.80f);
+            float shimmerLoopSample[2] = { shimmerLoop[0].read (180.0f * ms), shimmerLoop[1].read (180.0f * ms) };
+            const float shimmerLoopPeak = jmax (std::abs (shimmerLoopSample[0]), std::abs (shimmerLoopSample[1]));
+            // Protect the dedicated SHIMMER loop using its own level, not the DECAY output.
+            const float shimmerGuard = 1.0f / jmax (1.0f, shimmerLoopPeak / 0.80f);
             const float shimmerFeedbackSample = shimmerFeedback.getNextValue() * shimmerGuard;
             if (++grainSpawnCountdown >= grainSpawnInterval) grainSpawnCountdown = 0;
             const bool spawnGrainNow = grainSpawnCountdown == 0;
             for (int c = 0; c < 2; ++c)
             {
-                pitch[c].write (out[c]);
+                // The dedicated SHIMMER loop is mixed into the pitch shifter, never into DECAY input.
+                pitch[c].write (out[c] + shimmerLoopSample[c]);
                 float up = 0;
                 for (float o : { 0.0f, 0.5f })
                 {
@@ -324,7 +328,10 @@ struct Amp : AudioProcessor
                     shimmerTone *= 1.04f;
                 if (v ("shimmer_crackling") > 0.5f)
                     shimmerTone += 0.004f * std::sin (phase * MathConstants<float>::twoPi * 113.0f + (float) c) * shimmerActivity;
-                fb[c] = std::tanh (shimmerTone) * shimmerFeedbackSample;
+                // Regenerate SHIMMER through its own fixed-delay loop. Its feedback amount
+                // is controlled by SHIMMER alone and does not alter the main DECAY network.
+                shimmerLoop[c].write (std::tanh (shimmerTone) * shimmerFeedbackSample);
+                fb[c] = 0.0f;
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
