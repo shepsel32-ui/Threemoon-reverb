@@ -237,9 +237,25 @@ struct Switch3 : Component
 struct Foot : Component, Timer
 {
     std::function<void()> tap, hold; bool held = false;
-    void mouseDown (const MouseEvent&) override { held = false; if (hold) startTimer (800); repaint(); }
-    void mouseUp (const MouseEvent&) override { stopTimer(); if (! held && tap) tap(); repaint(); }
-    void timerCallback() override { stopTimer(); held = true; if (hold) hold(); }
+    void mouseDown (const MouseEvent&) override
+    {
+        held = false;
+        if (hold != nullptr) startTimer (800);
+        repaint();
+    }
+    void mouseUp (const MouseEvent&) override
+    {
+        stopTimer();
+        if (! held && tap != nullptr) tap();
+        repaint();
+    }
+    void timerCallback() override
+    {
+        stopTimer();
+        held = true;
+        if (hold != nullptr) hold();
+        repaint();
+    }
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (5.0f);
@@ -285,19 +301,23 @@ struct Look : LookAndFeel_V4
                                            Colour (0xffaeb4ba), face.getRight(), face.getBottom(), true));
         g.fillEllipse (face);
         g.setColour (Colour (0xff858c93)); g.drawEllipse (face.reduced (1.5f), 1.4f);
-        for (int i = 0; i < 48; ++i)
-        {
-            const float t = MathConstants<float>::twoPi * (float) i / 48.0f;
-            Point<float> q (c.x + std::cos (t) * face.getWidth() * 0.43f,
-                            c.y + std::sin (t) * face.getHeight() * 0.43f);
-            g.setColour (Colour (0xff737b83).withAlpha (0.16f)); g.drawLine ({ c, q }, 0.55f);
-        }
+        // Keep the silver centre smooth like the reference pedal (no radial spokes).
+        g.setColour (Colour (0xffffffff).withAlpha (0.16f));
+        g.drawEllipse (face.reduced (5.0f), 1.0f);
+
+        // One short white position marker on the black outer grip.
         const float angle = a + p * (b - a);
-        Point<float> p1 (c.x + std::cos (angle) * r.getWidth() * 0.34f,
-                         c.y + std::sin (angle) * r.getHeight() * 0.34f);
-        Point<float> p2 (c.x + std::cos (angle) * r.getWidth() * 0.47f,
-                         c.y + std::sin (angle) * r.getHeight() * 0.47f);
-        g.setColour (Colours::white); g.drawLine ({ p1, p2 }, 5.0f);
+        const float markerRadius = r.getWidth() * 0.435f;
+        Point<float> markerCentre (c.x + std::cos (angle) * markerRadius,
+                                   c.y + std::sin (angle) * markerRadius);
+        Rectangle<float> marker (5.0f, 19.0f);
+        marker.setCentre (markerCentre);
+        marker.applyTransform (AffineTransform::rotation (angle + MathConstants<float>::halfPi,
+                                                          markerCentre.x, markerCentre.y));
+        g.setColour (Colour (0xff05070b));
+        g.fillRoundedRectangle (marker.expanded (1.2f), 1.5f);
+        g.setColour (Colours::white);
+        g.fillRoundedRectangle (marker, 1.4f);
     }
 };
 
