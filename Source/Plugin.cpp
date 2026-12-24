@@ -37,7 +37,8 @@ struct Amp : AudioProcessor
     DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
     float damp[8] {}, apx[2][40] {}, apy[2][40] {}, fb[2] {}, lfo = 0, phase = 0;
     dsp::IIR::Filter<float> lo[2], hi[2];
-    SmoothedValue<float> dry, wet, preT;
+    SmoothedValue<float> dry, wet, preT, shimmerFeedback, feedbackGain[8];
+    float limiterGain = 1.0f;
     double sr = 44100;
 
     Amp() : AudioProcessor (BusesProperties().withInput ("In", AudioChannelSet::stereo()).withOutput ("Out", AudioChannelSet::stereo())) {}
@@ -99,6 +100,9 @@ struct Amp : AudioProcessor
         for (auto& f : fdn) f.size (sr * 0.12);
         zeromem (damp, sizeof (damp)); zeromem (apx, sizeof (apx)); zeromem (apy, sizeof (apy));
         dry.reset (sr, 0.03); wet.reset (sr, 0.03); preT.reset (sr, 0.1);
+        shimmerFeedback.reset (sr, 0.05);
+        for (auto& gain : feedbackGain) gain.reset (sr, 0.05);
+        limiterGain = 1.0f;
     }
     void releaseResources() override {}
 
@@ -113,7 +117,13 @@ struct Amp : AudioProcessor
         const float base[] = { 29.7f, 34.3f, 39.1f, 43.7f, 50.3f, 57.1f, 63.7f, 71.9f };
         const float dampC = type == 0 ? 0.55f : type == 1 ? 0.7f : 0.6f;
         float len[8], g[8];
-        for (int i = 0; i < 8; ++i) { len[i] = base[i] * sizes[type] * ms; g[i] = std::pow (10.0f, -3.0f * len[i] / (rt * (float) sr)); }
+        for (int i = 0; i < 8; ++i)
+        {
+            len[i] = base[i] * sizes[type] * ms;
+            g[i] = std::pow (10.0f, -3.0f * len[i] / (rt * (float) sr));
+            // Smooth DECAY changes to avoid abrupt feedback-gain jumps while turning the knob.
+            feedbackGain[i].setTargetValue (jlimit (0.0f, 0.995f, g[i]));
+        }
 
         using C = dsp::IIR::ArrayCoefficients<float>;
         for (int c = 0; c < 2; ++c)
@@ -126,6 +136,8 @@ struct Amp : AudioProcessor
         wet.setTargetValue (std::sin (mix * MathConstants<float>::halfPi));
         preT.setTargetValue (1.0f + v ("predelay") * 25.0f * ms);
         const float shim = v ("shimmer") / 10.0f, depth = (mod == 0 ? 0.0f : mod == 1 ? 0.15f : 0.6f) * ms;
+        // Keep pitch-shifted regeneration conservative and ramp it smoothly.
+        shimmerFeedback.setTargetValue (shim * 0.25f);
         const float win = 80.0f * ms;
 
         for (int n = 0; n < buf.getNumSamples(); ++n)
@@ -157,7 +169,7 @@ struct Amp : AudioProcessor
             {
                 const float x = fdn[i].read (len[i] + depth * (1.0f + std::sin (lfo + (float) i)));
                 damp[i] += dampC * (x - damp[i]);
-                r[i] = damp[i] * g[i]; sum += r[i];
+                r[i] = damp[i] * feedbackGain[i].getNextValue(); sum += r[i];
                 out[i & 1] += (i & 2 ? -0.5f : 0.5f) * x;
             }
             for (int i = 0; i < 8; ++i) fdn[i].write (feed[i & 1] * 0.35f + r[i] - sum * 0.25f);
@@ -172,13 +184,22 @@ struct Amp : AudioProcessor
                     const float q = std::fmod (phase + o, 1.0f);
                     up += pitch[c].read (1.0f + (1 - q) * win) * std::sin (MathConstants<float>::pi * q);
                 }
-                fb[c] = std::tanh (up) * shim * 0.4f;
+                fb[c] = std::tanh (up) * shimmerFeedback.getNextValue();
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
             for (int c = 0; c < 2; ++c) w[c] = hi[c].processSample (lo[c].processSample (out[c]));
             if (mono) w[0] = w[1] = 0.5f * (w[0] + w[1]);
-            for (int c = 0; c < buf.getNumChannels(); ++c) buf.setSample (c, n, in[c] * dg + w[c] * wg);
+            // Linked stereo peak control: instant attack, smooth release. This keeps
+            // extreme DECAY/SHIMMER settings from sending clipped peaks into the DAW.
+            const float mixedL = in[0] * dg + w[0] * wg;
+            const float mixedR = in[1] * dg + w[1] * wg;
+            const float peak = jmax (std::abs (mixedL), std::abs (mixedR));
+            const float targetGain = peak > 0.95f ? 0.95f / peak : 1.0f;
+            if (targetGain < limiterGain) limiterGain = targetGain;
+            else limiterGain += 0.001f * (1.0f - limiterGain);
+            for (int c = 0; c < buf.getNumChannels(); ++c)
+                buf.setSample (c, n, (c == 0 ? mixedL : mixedR) * limiterGain);
         }
     }
 
