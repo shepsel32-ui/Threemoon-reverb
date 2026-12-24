@@ -153,7 +153,7 @@ struct Amp : AudioProcessor
         const float shim = v ("shimmer") / 10.0f, depth = (mod == 0 ? 0.0f : mod == 1 ? 0.15f : 0.6f) * ms;
         // Restore a clearly audible shimmer range while keeping regeneration bounded.
         // The output-aware guard below limits feedback only when the wet tail grows loud.
-        shimmerFeedback.setTargetValue (shim * 0.70f);
+        shimmerFeedback.setTargetValue (shim * 0.40f);
         const float win = 80.0f * ms;
         // Let the complete pre-delay content pass, then preserve most of the
         // natural decay before gently fading only the wet output. DECAY sets
