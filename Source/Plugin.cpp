@@ -633,6 +633,43 @@ struct Editor : AudioProcessorEditor, Timer
         g.setColour (Colour (0xff020817));
         g.fillRoundedRectangle (panel, 18.0f);
 
+        // Richer photographic-style cosmic lighting: layered blue and violet
+        // nebulae sit behind the controls without affecting hit-testing.
+        auto glow = [&g] (Rectangle<float> r, Colour core, Colour edge)
+        {
+            g.setGradientFill (ColourGradient (core, r.getCentreX(), r.getCentreY(),
+                                               edge, r.getRight(), r.getBottom(), true));
+            g.fillEllipse (r);
+        };
+        glow ({ -120, 105, 690, 560 }, Colour (0xff0879d5).withAlpha (0.25f), Colour (0xff06142d).withAlpha (0.0f));
+        glow ({ 285, 115, 610, 540 }, Colour (0xff164dce).withAlpha (0.23f), Colour (0xff06142d).withAlpha (0.0f));
+        glow ({ 125, 420, 680, 440 }, Colour (0xff087bd4).withAlpha (0.22f), Colour (0xff06142d).withAlpha (0.0f));
+        glow ({ 345, 250, 300, 460 }, Colour (0xff19a5ed).withAlpha (0.14f), Colour (0xff06142d).withAlpha (0.0f));
+
+        // A luminous spiral galaxy in the upper-right corner.
+        {
+            const Point<float> centre (775.0f, 118.0f);
+            glow ({ 690, 53, 170, 125 }, Colour (0xfff4d8ff).withAlpha (0.24f),
+                  Colour (0xff182d75).withAlpha (0.0f));
+            for (int arm = 0; arm < 3; ++arm)
+            {
+                Path spiral;
+                for (int i = 0; i <= 90; ++i)
+                {
+                    const float t = (float) i / 90.0f;
+                    const float angle = t * 5.8f + (float) arm * MathConstants<float>::twoPi / 3.0f;
+                    const float radius = 5.0f + t * 67.0f;
+                    Point<float> q (centre.x + std::cos (angle) * radius,
+                                    centre.y + std::sin (angle) * radius * 0.58f);
+                    if (i == 0) spiral.startNewSubPath (q); else spiral.lineTo (q);
+                }
+                g.setColour (Colour (arm == 1 ? 0xfff0c9ff : 0xff8fcaff).withAlpha (0.26f));
+                g.strokePath (spiral, PathStrokeType (2.0f));
+            }
+            g.setColour (Colour (0xffffffff).withAlpha (0.75f));
+            g.fillEllipse (centre.x - 3.0f, centre.y - 2.0f, 6.0f, 4.0f);
+        }
+
         // Flat, illustrated deep-space backdrop matching the supplied revision.
         auto ellipseGradient = [&g] (Rectangle<float> r, Colour inner, Colour outer)
         {
