@@ -45,8 +45,8 @@ struct DelayLine
 struct Amp : AudioProcessor
 {
     APVTS apvts { *this, nullptr, "THREMOON", layout() };
-    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
-    float damp[8] {}, apx[2][40] {}, apy[2][40] {}, fb[2] {}, lfo = 0, phase = 0;
+    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2], shimmerLoop[2];
+    float damp[8] {}, apx[2][40] {}, apy[2][40] {}, lfo = 0, phase = 0;
     dsp::IIR::Filter<float> lo[2], hi[2];
     SmoothedValue<float> dry, wet, preT, feedbackGain[8];
     float limiterGain = 1.0f;
@@ -107,9 +107,9 @@ struct Amp : AudioProcessor
         sr = rate;
         for (int c = 0; c < 2; ++c)
         {
-            pre[c].size (sr * 0.3); vib[c].size (sr * 0.02); pitch[c].size (sr * 0.1);
+            pre[c].size (sr * 0.3); vib[c].size (sr * 0.02); pitch[c].size (sr * 0.1); shimmerLoop[c].size (sr * 0.6);
             for (int i = 0; i < 3; ++i) diff[c][i].size (sr * 0.02);
-            lo[c].reset(); hi[c].reset(); fb[c] = 0;
+            lo[c].reset(); hi[c].reset();
         }
         for (auto& f : fdn) f.size (sr * 0.12);
         zeromem (damp, sizeof (damp)); zeromem (apx, sizeof (apx)); zeromem (apy, sizeof (apy));
@@ -187,7 +187,7 @@ struct Amp : AudioProcessor
             for (int c = 0; c < 2; ++c)
             {
                 // Restore original Release 1 routing into the reverb input.
-                pre[c].write (in[c] + fb[c]);
+                pre[c].write (in[c]);
                 float s = pre[c].read (p);
                 vib[c].write (s);
                 if (mod == 2) s = vib[c].read (3.0f * ms + std::sin (lfo * 2 + (float) c) * ms);
@@ -211,24 +211,28 @@ struct Amp : AudioProcessor
             }
             for (int i = 0; i < 8; ++i) fdn[i].write (feed[i & 1] * 0.35f + r[i] - sum * 0.25f);
 
+            // Advance the pitch-shifter phase once per sample.
             phase += 1.0f / win; if (phase >= 1) phase -= 1;
-            // Original Release 1 SHIMMER feedback routing.
-            phase += 1.0f / win; if (phase >= 1) phase -= 1;
+            float shimmerOut[2] {};
             for (int c = 0; c < 2; ++c)
             {
-                pitch[c].write (out[c]);
+                // Dedicated SHIMMER feedback memory: it never enters the DECAY FDN.
+                const float shimmerReturn = shimmerLoop[c].read (300.0f * ms);
+                pitch[c].write (out[c] + shimmerReturn);
                 float up = 0;
                 for (float o : { 0.0f, 0.5f })
                 {
                     const float q = std::fmod (phase + o, 1.0f);
                     up += pitch[c].read (1.0f + (1 - q) * win) * std::sin (MathConstants<float>::pi * q);
                 }
-                fb[c] = std::tanh (up) * shim * 0.40f;
+                shimmerOut[c] = up;
+                shimmerLoop[c].write (std::tanh (up) * 0.40f);
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
             for (int c = 0; c < 2; ++c)
-                w[c] = hi[c].processSample (lo[c].processSample (out[c])) * wetTailGain;
+                const float shimmerWet = shimmerOut[c] * shim * 0.65f;
+                w[c] = hi[c].processSample (lo[c].processSample (out[c] + shimmerWet)) * wetTailGain;
             if (mono) w[0] = w[1] = 0.5f * (w[0] + w[1]);
             // Linked stereo peak control: instant attack, smooth release. This keeps
             // extreme DECAY/SHIMMER settings from sending clipped peaks into the DAW.
