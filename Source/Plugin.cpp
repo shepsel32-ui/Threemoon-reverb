@@ -744,7 +744,8 @@ struct Editor : AudioProcessorEditor, Timer
         g.drawText ("ON", 650, 555, 105, 25, Justification::centred);
         led (g, 197, 600, amp.favOn());
         led (g, 707, 600, amp.v ("on") > 0.5f);
-    };
+    }
+};
 
 AudioProcessorEditor* Amp::createEditor() { return new Editor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Amp(); }
