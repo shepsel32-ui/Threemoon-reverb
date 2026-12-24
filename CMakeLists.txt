@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Emberfield VERSION 1.0.0)
+project(Thremoon VERSION 1.0.0)
 set(CMAKE_CXX_STANDARD 17)
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4)
@@ -9,9 +9,9 @@ if(VST2_SDK_PATH) # needs an existing Steinberg VST2 licence
   juce_set_vst2_sdk_path(${VST2_SDK_PATH})
   list(APPEND FORMATS VST)
 endif()
-juce_add_plugin(Emberfield PRODUCT_NAME "Emberfield" PLUGIN_MANUFACTURER_CODE Embr
-  PLUGIN_CODE Embf FORMATS ${FORMATS} MICROPHONE_PERMISSION_ENABLED TRUE)
-juce_generate_juce_header(Emberfield)
-target_sources(Emberfield PRIVATE Source/Plugin.cpp)
-target_compile_definitions(Emberfield PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(Emberfield PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+juce_add_plugin(Thremoon PRODUCT_NAME "Thremoon" PLUGIN_MANUFACTURER_CODE Thrm
+  PLUGIN_CODE Moon FORMATS ${FORMATS} MICROPHONE_PERMISSION_ENABLED TRUE)
+juce_generate_juce_header(Thremoon)
+target_sources(Thremoon PRIVATE Source/Plugin.cpp)
+target_compile_definitions(Thremoon PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+target_link_libraries(Thremoon PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
