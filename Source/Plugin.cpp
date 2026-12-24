@@ -680,9 +680,9 @@ struct Editor : AudioProcessorEditor, Timer
             const Point<float> outer (cx + std::cos (angle) * 80.0f,
                                       cy + std::sin (angle) * 80.0f);
             g.setColour (Colour (0xff05070b));
-            g.drawLine (inner, outer, 7.0f);
+            g.drawLine ({ inner, outer }, 7.0f);
             g.setColour (Colours::white);
-            g.drawLine (inner, outer, 4.0f);
+            g.drawLine ({ inner, outer }, 4.0f);
         }
 
         // Reflect the live favourite and bypass states over the artwork LEDs.
