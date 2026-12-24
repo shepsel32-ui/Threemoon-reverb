@@ -159,7 +159,7 @@ struct Amp : AudioProcessor
         // natural decay before gently fading only the wet output. DECAY sets
         // the main timing; SHIMMER extends the hold and fade for its longer tail.
         const int tailHoldSamples = jmax (1, roundToInt ((rt * 0.90f + v ("predelay") * 0.025f + rt * 0.12f * shim) * (float) sr));
-        const int tailFadeSamples = jmax (1, roundToInt (rt * (0.75f + 0.30f * shim) * (float) sr));
+        const int tailFadeSamples = jmax (1, roundToInt (rt * (0.70f + 0.30f * shim) * (float) sr));
 
         for (int n = 0; n < buf.getNumSamples(); ++n)
         {
