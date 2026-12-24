@@ -18,7 +18,7 @@ static APVTS::ParameterLayout layout()
     return l;
 }
 
-struct Line
+struct DelayLine
 {
     std::vector<float> b; int w = 0;
     void size (double n) { b.assign ((size_t) n + 4, 0.0f); w = 0; }
@@ -34,7 +34,7 @@ struct Line
 struct Amp : AudioProcessor
 {
     APVTS apvts { *this, nullptr, "THREMOON", layout() };
-    Line pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
+    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
     float damp[8] {}, apx[2][40] {}, apy[2][40] {}, fb[2] {}, lfo = 0, phase = 0;
     dsp::IIR::Filter<float> lo[2], hi[2];
     SmoothedValue<float> dry, wet, preT;
@@ -302,7 +302,7 @@ struct Editor : AudioProcessorEditor, Timer
             auto f = fc.getResult();
             if (f == File()) return;
             if (! saving) loadText (f.loadFileAsString());
-            else if (! f.withFileExtension ("ember").replaceWithText (amp.snapshot()))
+            else if (! f.withFileExtension ("thremoon").replaceWithText (amp.snapshot()))
                 AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "Preset", "Could not save the file.");
         });
     }
