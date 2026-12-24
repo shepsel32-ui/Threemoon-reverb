@@ -9,9 +9,10 @@ if(VST2_SDK_PATH) # needs an existing Steinberg VST2 licence
   juce_set_vst2_sdk_path(${VST2_SDK_PATH})
   list(APPEND FORMATS VST)
 endif()
+juce_add_binary_data(ThreemoonAssets SOURCES Assets/ThreemoonInterface.jpg)
 juce_add_plugin(Thremoon PRODUCT_NAME "Thremoon" PLUGIN_MANUFACTURER_CODE Thrm
   PLUGIN_CODE Moon FORMATS ${FORMATS} MICROPHONE_PERMISSION_ENABLED TRUE)
 juce_generate_juce_header(Thremoon)
 target_sources(Thremoon PRIVATE Source/Plugin.cpp)
 target_compile_definitions(Thremoon PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
-target_link_libraries(Thremoon PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+target_link_libraries(Thremoon PRIVATE ThreemoonAssets juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
