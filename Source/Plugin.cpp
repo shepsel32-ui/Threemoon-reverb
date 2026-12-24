@@ -405,6 +405,9 @@ struct Editor : AudioProcessorEditor, Timer
         io (*a.apvts.getParameter ("io"), "I/O", false), mod (*a.apvts.getParameter ("mod"), "MOD", false)
     {
         setLookAndFeel (&look);
+        // Enable the native bottom-right corner drag handle for resizing.
+        setResizable (true, true);
+        setResizeLimits (600, 600, 1440, 1440);
         const Rectangle<int> bounds[] = {
             { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
             { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
@@ -421,10 +424,7 @@ struct Editor : AudioProcessorEditor, Timer
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
         for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
-        verb.setBounds (285, 112, 145, 125); mod.setBounds (430, 112, 175, 125);
         io.setVisible (false);
-        fav.setBounds (140, 650, 115, 115); on.setBounds (645, 650, 115, 115);
-        load.setBounds (55, 835, 155, 32); save.setBounds (690, 835, 155, 32);
         fav.tap = [this] { amp.favTap(); };
         fav.hold = [this] { amp.favHold(); };
         on.tap = [this] { amp.set ("on", amp.v ("on") > 0.5f ? 0.0f : 1.0f); };
@@ -433,6 +433,31 @@ struct Editor : AudioProcessorEditor, Timer
         setSize (900, 900); startTimerHz (60);
     }
     ~Editor() override { setLookAndFeel (nullptr); }
+
+    void resized() override
+    {
+        // Keep the pedal square and scale every control with the editor size.
+        const float scale = (float) getWidth() / 900.0f;
+        auto scaled = [scale] (Rectangle<int> r)
+        {
+            return Rectangle<int> (roundToInt (r.getX() * scale),
+                                   roundToInt (r.getY() * scale),
+                                   roundToInt (r.getWidth() * scale),
+                                   roundToInt (r.getHeight() * scale));
+        };
+        const Rectangle<int> bounds[] = {
+            { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
+            { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
+        };
+        for (int i = 0; i < 6; ++i) knobs[i].setBounds (scaled (bounds[i]));
+        verb.setBounds (scaled ({ 285, 112, 145, 125 }));
+        mod.setBounds (scaled ({ 430, 112, 175, 125 }));
+        fav.setBounds (scaled ({ 140, 650, 115, 115 }));
+        on.setBounds (scaled ({ 645, 650, 115, 115 }));
+        load.setBounds (scaled ({ 55, 835, 155, 32 }));
+        save.setBounds (scaled ({ 690, 835, 155, 32 }));
+        repaint();
+    }
 
     void loadText (const String& s) { if (amp.restore (s)) amp.apvts.state.setProperty ("favOn", false, nullptr); }
     void presetList()
@@ -499,16 +524,19 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void paint (Graphics& g) override
     {
-        auto area = getLocalBounds().toFloat().reduced (5.0f);
+        const float scale = (float) getWidth() / 900.0f;
+        Graphics::ScopedSaveState saved (g);
+        g.addTransform (AffineTransform::scale (scale));
+        auto area = Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f).reduced (5.0f);
         ColourGradient blue (Colour (0xff087ce8), 0.0f, 0.0f,
                              Colour (0xff004da9), (float) getWidth(), (float) getHeight(), false);
         blue.addColour (0.48, Colour (0xff0872d9));
         g.setGradientFill (blue); g.fillRoundedRectangle (area, 8.0f);
-        for (int y = 10; y < getHeight() - 10; y += 3)
+        for (int y = 10; y < 890; y += 3)
         {
             const float alpha = (y < 85 || y > getHeight() - 85) ? 0.045f : 0.012f;
             g.setColour (Colour (0xffd9efff).withAlpha (alpha));
-            g.drawHorizontalLine (y, 10.0f, (float) getWidth() - 10.0f);
+            g.drawHorizontalLine (y, 10.0f, 890.0f);
         }
         g.setColour (Colour (0xff8bcaff).withAlpha (0.8f)); g.drawRoundedRectangle (area, 8.0f, 3.0f);
         g.setColour (Colour (0xff003b83).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (3.0f), 7.0f, 2.0f);
