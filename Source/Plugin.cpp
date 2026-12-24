@@ -349,6 +349,9 @@ struct Editor : AudioProcessorEditor, Timer
         for (int i = 0; i < 6; ++i)
         {
             knobs[i].setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+            // Set the rotary sweep explicitly: minimum at 7 o'clock, maximum at 5 o'clock.
+            knobs[i].setRotaryParameters (MathConstants<float>::pi * (2.0f / 3.0f),
+                                          MathConstants<float>::pi * (7.0f / 3.0f), true);
             knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
             knobs[i].setPopupDisplayEnabled (true, false, this);
             addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
