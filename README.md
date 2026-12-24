@@ -1,8 +1,16 @@
-# Emberfield reverb
-VST3 and Standalone (JUCE 8). Push to GitHub and download builds from the Actions tab, or:
+# Thremoon reverb
 
-    cmake -B build -DCMAKE_BUILD_TYPE=Release
-    cmake --build build --config Release
+Thremoon is a VST3 and Standalone audio effect built with JUCE 8.
 
-VST2: only with an existing Steinberg licence, add -DVST2_SDK_PATH=/path/to/vstsdk2.4
-Licence: JUCE is AGPLv3 or commercial.
+## Build locally
+
+```sh
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 2
+```
+
+GitHub Actions builds Windows, macOS, and Linux versions when code is pushed. Download the generated build artifacts from the repository's Actions run.
+
+VST2 is not enabled by default. It requires an existing Steinberg VST2 SDK and an appropriate licence.
+
+JUCE is available under the AGPLv3 or a commercial licence.
