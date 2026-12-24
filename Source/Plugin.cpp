@@ -427,9 +427,12 @@ struct Editor : AudioProcessorEditor, Timer
         setResizable (true, true);
         setResizeLimits (600, 600, 1440, 1440);
         if (auto* constrainer = getConstrainer()) constrainer->setFixedAspectRatio (1.0);
+        // Invisible interaction regions are centred on the six knobs already
+        // printed in the supplied faceplate artwork. No replacement knob graphics
+        // are painted on top of the artwork.
         const Rectangle<int> bounds[] = {
-            { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
-            { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
+            { 100, 140, 155, 155 }, { 100, 340, 155, 155 }, { 277, 287, 155, 155 },
+            { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
         };
         for (int i = 0; i < 6; ++i)
         {
@@ -476,9 +479,12 @@ struct Editor : AudioProcessorEditor, Timer
                                    roundToInt (r.getWidth() * scale),
                                    roundToInt (r.getHeight() * scale));
         };
+        // Invisible interaction regions are centred on the six knobs already
+        // printed in the supplied faceplate artwork. No replacement knob graphics
+        // are painted on top of the artwork.
         const Rectangle<int> bounds[] = {
-            { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
-            { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
+            { 100, 140, 155, 155 }, { 100, 340, 155, 155 }, { 277, 287, 155, 155 },
+            { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
         };
         for (int i = 0; i < 6; ++i) knobs[i].setBounds (scaled (bounds[i]));
         verb.setBounds (scaled ({ 298, 112, 145, 125 }));
