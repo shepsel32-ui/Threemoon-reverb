@@ -14,6 +14,15 @@ static APVTS::ParameterLayout layout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "verb", 1 }, "Verb", StringArray { "Plate", "Room", "Spring" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "io", 1 }, "I/O", StringArray { "Auto", "Mono", "Stereo" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mod", 1 }, "Mod", StringArray { "Off", "Light", "Deep" }, 0));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_angelic", 1 }, "Shimmer angelic", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_floating", 1 }, "Shimmer floating", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_atmospheric", 1 }, "Shimmer atmospheric", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_dark", 1 }, "Shimmer dark", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_cinematic", 1 }, "Shimmer cinematic", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_crackling", 1 }, "Shimmer crackling", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_grains", 1 }, "Shimmer grains", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_textures", 1 }, "Shimmer textures", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_drones", 1 }, "Shimmer drones", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "on", 1 }, "On", true));
     return l;
 }
@@ -219,7 +228,32 @@ struct Amp : AudioProcessor
                     const float q = std::fmod (phase + o, 1.0f);
                     up += pitch[c].read (1.0f + (1 - q) * win) * std::sin (MathConstants<float>::pi * q);
                 }
-                fb[c] = std::tanh (up) * shimmerFeedback.getNextValue() * shimmerGuard;
+
+                // Selectable SHIMMER DSP layers. These process only the pitch-shifted
+                // shimmer feedback signal; the main reverb and DECAY network are untouched.
+                float shimmerTone = up;
+                if (v ("shimmer_drones") > 0.5f)
+                    shimmerTone = 0.82f * shimmerTone + 0.18f * std::tanh (shimmerTone * 0.55f);
+                if (v ("shimmer_textures") > 0.5f)
+                    shimmerTone += 0.008f * std::sin (phase * MathConstants<float>::twoPi * 31.0f + (float) c * 1.3f);
+                if (v ("shimmer_grains") > 0.5f)
+                {
+                    const float quantised = std::floor (shimmerTone * 96.0f) / 96.0f;
+                    shimmerTone = 0.82f * shimmerTone + 0.18f * quantised;
+                }
+                if (v ("shimmer_angelic") > 0.5f)
+                    shimmerTone = 0.85f * shimmerTone + 0.15f * std::tanh (shimmerTone * 2.0f);
+                if (v ("shimmer_floating") > 0.5f)
+                    shimmerTone *= 0.96f + 0.04f * std::sin (lfo * 0.5f);
+                if (v ("shimmer_atmospheric") > 0.5f)
+                    shimmerTone = 0.94f * shimmerTone + 0.06f * std::sin (phase * MathConstants<float>::twoPi * 0.7f);
+                if (v ("shimmer_dark") > 0.5f)
+                    shimmerTone = std::tanh (shimmerTone * 0.78f);
+                if (v ("shimmer_cinematic") > 0.5f)
+                    shimmerTone *= 1.04f;
+                if (v ("shimmer_crackling") > 0.5f)
+                    shimmerTone += 0.004f * std::sin (phase * MathConstants<float>::twoPi * 113.0f + (float) c);
+                fb[c] = std::tanh (shimmerTone) * shimmerFeedback.getNextValue() * shimmerGuard;
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
@@ -402,6 +436,11 @@ struct Editor : AudioProcessorEditor, Timer
     TextButton load { "LOAD PRESET" }, save { "SAVE PRESET" };
     std::unique_ptr<FileChooser> chooser;
     File folder = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Thremoon Presets");
+    File shimmerFolder = folder.getChildFile ("SHIMMER");
+    StringArray shimmerLayerNames { "ANGELIC", "FLOATING", "ATMOSPHERIC", "DARK", "CINEMATIC", "CRACKLING TEXTURE", "GRAINS", "TEXTURES", "DRONES" };
+    StringArray shimmerLayerIds { "shimmer_angelic", "shimmer_floating", "shimmer_atmospheric", "shimmer_dark", "shimmer_cinematic", "shimmer_crackling", "shimmer_grains", "shimmer_textures", "shimmer_drones" };
+    std::unique_ptr<FileChooser> shimmerChooser;
+
 
     Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB", true),
         io (*a.apvts.getParameter ("io"), "I/O", false), mod (*a.apvts.getParameter ("mod"), "MOD", false)
@@ -432,6 +471,8 @@ struct Editor : AudioProcessorEditor, Timer
         fav.hold = [this] { amp.favHold(); };
         on.tap = [this] { amp.set ("on", amp.v ("on") > 0.5f ? 0.0f : 1.0f); };
         load.onClick = [this] { presetList(); };
+        knobs[4].addMouseListener (this, false);
+
         save.onClick = [this] { choose (true); };
         setSize (900, 900); startTimerHz (60);
     }
@@ -460,6 +501,87 @@ struct Editor : AudioProcessorEditor, Timer
         load.setBounds (scaled ({ 55, 835, 155, 32 }));
         save.setBounds (scaled ({ 690, 835, 155, 32 }));
         repaint();
+    }
+
+
+    void mouseDown (const MouseEvent& e) override
+    {
+        if (e.mods.isRightButtonDown() && e.eventComponent == &knobs[4])
+            showShimmerMenu();
+    }
+    void showShimmerMenu()
+    {
+        PopupMenu menu;
+        menu.addSectionHeader ("SHIMMER SOUND BUILDER");
+        for (int i = 0; i < shimmerLayerNames.size(); ++i)
+            menu.addItem (i + 1, shimmerLayerNames[i], true, amp.v (shimmerLayerIds[i]) > 0.5f);
+        menu.addSeparator();
+        menu.addItem (100, "SAVE CUSTOM PRESET...");
+        menu.addItem (101, "MANAGE MY PRESETS...");
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (knobs[4]),
+            [this] (int result)
+            {
+                if (result >= 1 && result <= shimmerLayerIds.size())
+                {
+                    const auto id = shimmerLayerIds[result - 1];
+                    amp.set (id, amp.v (id) > 0.5f ? 0.0f : 1.0f);
+                    showShimmerMenu();
+                }
+                else if (result == 100) saveShimmerPreset();
+                else if (result == 101) manageShimmerPresets();
+            });
+    }
+    String shimmerPresetXml (const String& presetName) const
+    {
+        XmlElement xml ("SHIMMER_PRESET");
+        xml.setAttribute ("name", presetName);
+        for (const auto& id : shimmerLayerIds)
+            xml.setAttribute (id, amp.v (id) > 0.5f ? 1 : 0);
+        return xml.toString();
+    }
+    void saveShimmerPreset()
+    {
+        shimmerFolder.createDirectory();
+        shimmerChooser = std::make_unique<FileChooser> ("Save SHIMMER custom preset",
+            shimmerFolder.getChildFile ("Drones Textures Grains.thremoonshimmer"),
+            "*.thremoonshimmer");
+        shimmerChooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles
+                                      | FileBrowserComponent::warnAboutOverwriting,
+            [this] (const FileChooser& fc)
+            {
+                auto file = fc.getResult();
+                if (file == File()) return;
+                file = file.withFileExtension ("thremoonshimmer");
+                if (! file.replaceWithText (shimmerPresetXml (file.getFileNameWithoutExtension())))
+                    AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon,
+                        "SHIMMER preset", "Could not save the custom preset.");
+            });
+    }
+    void loadShimmerPreset (const File& file)
+    {
+        auto xml = parseXML (file);
+        if (xml == nullptr || ! xml->hasTagName ("SHIMMER_PRESET")) return;
+        for (const auto& id : shimmerLayerIds)
+            if (xml->hasAttribute (id))
+                amp.set (id, (float) xml->getIntAttribute (id));
+    }
+    void manageShimmerPresets()
+    {
+        shimmerFolder.createDirectory();
+        PopupMenu menu;
+        menu.addSectionHeader ("MY SHIMMER PRESETS");
+        const auto files = shimmerFolder.findChildFiles (File::findFiles, false, "*.thremoonshimmer");
+        if (files.isEmpty())
+            menu.addItem ("No saved custom presets", false, false, [] {});
+        else
+            for (const auto& file : files)
+            {
+                menu.addItem ("LOAD: " + file.getFileNameWithoutExtension(),
+                    [this, file] { loadShimmerPreset (file); });
+                menu.addItem ("DELETE: " + file.getFileNameWithoutExtension(),
+                    [file] { file.deleteFile(); });
+            }
+        menu.showMenuAsync (PopupMenu::Options().withTargetComponent (knobs[4]));
     }
 
     void loadText (const String& s) { if (amp.restore (s)) amp.apvts.state.setProperty ("favOn", false, nullptr); }
