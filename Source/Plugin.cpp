@@ -658,6 +658,33 @@ struct Editor : AudioProcessorEditor, Timer
         const float scale = (float) getWidth() / 900.0f;
         Graphics::ScopedSaveState saved (g);
         g.addTransform (AffineTransform::scale (scale));
+        // Animate the position markers on the six physical knobs printed in
+        // the artwork. The slider components themselves are invisible hit areas,
+        // so no second knob is ever drawn over the supplied faceplate.
+        const float knobCentres[6][2] = {
+            { 178.0f, 216.0f }, { 178.0f, 416.0f }, { 354.0f, 365.0f },
+            { 533.0f, 365.0f }, { 700.0f, 420.0f }, { 700.0f, 216.0f }
+        };
+        for (int i = 0; i < 6; ++i)
+        {
+            const float cx = knobCentres[i][0], cy = knobCentres[i][1];
+            // Hide the artwork's fixed twelve-o'clock index line, then redraw
+            // that same style of index at the live parameter angle.
+            g.setColour (Colour (0xff10141b));
+            g.fillRoundedRectangle (cx - 3.2f, cy - 91.0f, 6.4f, 27.0f, 2.0f);
+            const float p = amp.v (knobIds[i]) / 10.0f;
+            const float angle = MathConstants<float>::pi * (2.0f / 3.0f)
+                              + p * MathConstants<float>::pi * (5.0f / 3.0f);
+            const Point<float> inner (cx + std::cos (angle) * 62.0f,
+                                      cy + std::sin (angle) * 62.0f);
+            const Point<float> outer (cx + std::cos (angle) * 80.0f,
+                                      cy + std::sin (angle) * 80.0f);
+            g.setColour (Colour (0xff05070b));
+            g.drawLine (inner, outer, 7.0f);
+            g.setColour (Colours::white);
+            g.drawLine (inner, outer, 4.0f);
+        }
+
         // Reflect the live favourite and bypass states over the artwork LEDs.
         led (g, 193.0f, 594.0f, amp.favOn());
         led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
