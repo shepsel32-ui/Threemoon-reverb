@@ -40,10 +40,25 @@ struct DelayLine
     void write (float x) { b[(size_t) w] = x; w = (w + 1) % (int) b.size(); }
 };
 
+
+
+struct GrainVoice
+{
+    float age = 0.0f;
+    float duration = 1.0f;
+    float startDelay = 1.0f;
+    float rate = 1.0f;
+    bool active = false;
+};
+
 struct Amp : AudioProcessor
 {
     APVTS apvts { *this, nullptr, "THREMOON", layout() };
-    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
+    DelayLine pre[2], vib[2], fdn[8], diff[2][3], pitch[2], grainBuffer[2];
+    GrainVoice grainVoices[2][6];
+    int grainVoiceWrite[2] {};
+    int grainSpawnCountdown = 0;
+    uint32_t grainRng[2] { 0x1234567u, 0x89abcdefu };
     float damp[8] {}, apx[2][40] {}, apy[2][40] {}, fb[2] {}, lfo = 0, phase = 0;
     dsp::IIR::Filter<float> lo[2], hi[2];
     SmoothedValue<float> dry, wet, preT, shimmerFeedback, feedbackGain[8];
@@ -106,6 +121,10 @@ struct Amp : AudioProcessor
         for (int c = 0; c < 2; ++c)
         {
             pre[c].size (sr * 0.3); vib[c].size (sr * 0.02); pitch[c].size (sr * 0.1);
+            grainBuffer[c].size (sr * 0.5);
+            for (auto& voice : grainVoices[c]) voice = {};
+            grainVoiceWrite[c] = 0;
+            grainRng[c] = 0x1234567u + (uint32_t) c * 0x1020304u;
             for (int i = 0; i < 3; ++i) diff[c][i].size (sr * 0.02);
             lo[c].reset(); hi[c].reset(); fb[c] = 0;
         }
@@ -118,6 +137,18 @@ struct Amp : AudioProcessor
         wetTailGain = 1.0f;
         inputEnvelope = 0.0f;
         inputSilenceSamples = 0;
+        grainSpawnCountdown = 0;
+    }
+    uint32_t nextGrainRandom (int channel)
+    {
+        // Small deterministic xorshift generator: no allocations or locks on the audio thread.
+        uint32_t& x = grainRng[channel];
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        return x;
+    }
+    float nextGrainUnit (int channel)
+    {
+        return (float) (nextGrainRandom (channel) & 0x00ffffffu) / 16777215.0f;
     }
     void releaseResources() override {}
 
@@ -151,6 +182,8 @@ struct Amp : AudioProcessor
         wet.setTargetValue (std::sin (mix * MathConstants<float>::halfPi));
         preT.setTargetValue (1.0f + v ("predelay") * 25.0f * ms);
         const float shim = v ("shimmer") / 10.0f, depth = (mod == 0 ? 0.0f : mod == 1 ? 0.15f : 0.6f) * ms;
+        const bool grainsEnabled = v ("shimmer_grains") > 0.5f;
+        const int grainSpawnInterval = jmax (1, roundToInt (0.018f * (float) sr));
         // Restore a clearly audible shimmer range while keeping regeneration bounded.
         // The output-aware guard below limits feedback only when the wet tail grows loud.
         shimmerFeedback.setTargetValue (shim * 0.40f);
@@ -220,6 +253,8 @@ struct Amp : AudioProcessor
             const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
             const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.80f);
             const float shimmerFeedbackSample = shimmerFeedback.getNextValue() * shimmerGuard;
+            if (++grainSpawnCountdown >= grainSpawnInterval) grainSpawnCountdown = 0;
+            const bool spawnGrainNow = grainSpawnCountdown == 0;
             for (int c = 0; c < 2; ++c)
             {
                 pitch[c].write (out[c]);
@@ -233,6 +268,9 @@ struct Amp : AudioProcessor
                 // Selectable SHIMMER DSP layers. These process only the pitch-shifted
                 // shimmer feedback signal; the main reverb and DECAY network are untouched.
                 float shimmerTone = up;
+                // Keep a continuously updated source history so the granular layer
+                // can be enabled at any point without allocating or clearing audio buffers.
+                grainBuffer[c].write (up);
                 // Texture oscillators must follow the actual reverb signal.
                 // This prevents selected layers from generating a constant tone
                 // when the input and reverb tail are silent.
@@ -241,10 +279,38 @@ struct Amp : AudioProcessor
                     shimmerTone = 0.82f * shimmerTone + 0.18f * std::tanh (shimmerTone * 0.55f);
                 if (v ("shimmer_textures") > 0.5f)
                     shimmerTone += 0.008f * std::sin (phase * MathConstants<float>::twoPi * 31.0f + (float) c * 1.3f) * shimmerActivity;
-                if (v ("shimmer_grains") > 0.5f)
+                if (grainsEnabled)
                 {
-                    const float quantised = std::floor (shimmerTone * 96.0f) / 96.0f;
-                    shimmerTone = 0.82f * shimmerTone + 0.18f * quantised;
+                    // Spawn staggered, overlapping fragments from the pitch-shifted
+                    // shimmer history. Grain lengths, start offsets and playback rates
+                    // vary slightly to create a soft, organic cloud rather than bit-crushing.
+                    if (spawnGrainNow)
+                    {
+                        auto& voice = grainVoices[c][grainVoiceWrite[c]];
+                        grainVoiceWrite[c] = (grainVoiceWrite[c] + 1) % 6;
+                        voice.age = 0.0f;
+                        voice.duration = sr * (0.055f + 0.075f * nextGrainUnit (c));
+                        voice.startDelay = sr * (0.075f + 0.22f * nextGrainUnit (c));
+                        voice.rate = 0.92f + 0.16f * nextGrainUnit (c);
+                        voice.active = true;
+                    }
+
+                    float grainSum = 0.0f, grainWindowSum = 0.0f;
+                    for (auto& voice : grainVoices[c])
+                    {
+                        if (! voice.active) continue;
+                        const float progress = voice.age / voice.duration;
+                        if (progress >= 1.0f) { voice.active = false; continue; }
+                        const float window = 0.5f - 0.5f * std::cos (MathConstants<float>::twoPi * progress);
+                        const float readDelay = jmax (1.0f, voice.startDelay - voice.age * voice.rate);
+                        grainSum += grainBuffer[c].read (readDelay) * window;
+                        grainWindowSum += window;
+                        voice.age += 1.0f;
+                    }
+                    const float grainCloud = grainWindowSum > 0.001f ? grainSum / grainWindowSum : 0.0f;
+                    // Blend the cloud with the original shifted tone so the layer
+                    // adds depth and movement without masking the core SHIMMER.
+                    shimmerTone = 0.62f * shimmerTone + 0.38f * grainCloud;
                 }
                 if (v ("shimmer_angelic") > 0.5f)
                     shimmerTone = 0.85f * shimmerTone + 0.15f * std::tanh (shimmerTone * 2.0f);
