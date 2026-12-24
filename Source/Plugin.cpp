@@ -253,13 +253,14 @@ struct Look : LookAndFeel_V4
         for (int i = 0; i < 12; ++i)
         {
             const float angle = MathConstants<float>::twoPi * (float) i / 12.0f;
-            auto p1 = c.getPointOnCircumference (inner.getWidth() * 0.12f, angle);
-            auto p2 = c.getPointOnCircumference (inner.getWidth() * 0.43f, angle);
+            const float r1 = inner.getWidth() * 0.12f, r2 = inner.getWidth() * 0.43f;
+            Point<float> p1 (c.x + std::cos (angle) * r1, c.y + std::sin (angle) * r1);
+            Point<float> p2 (c.x + std::cos (angle) * r2, c.y + std::sin (angle) * r2);
             g.drawLine ({ p1, p2 }, 0.7f);
         }
         const float angle = a + p * (b - a);
-        auto p1 = c.getPointOnCircumference (r.getWidth() * 0.32f, angle);
-        auto p2 = c.getPointOnCircumference (r.getWidth() * 0.47f, angle);
+        Point<float> p1 (c.x + std::cos (angle) * r.getWidth() * 0.32f, c.y + std::sin (angle) * r.getWidth() * 0.32f);
+        Point<float> p2 (c.x + std::cos (angle) * r.getWidth() * 0.47f, c.y + std::sin (angle) * r.getWidth() * 0.47f);
         g.setColour (Colours::white); g.drawLine ({ p1, p2 }, 5.0f);
         g.setColour (Colour (0xffd8dde2)); g.fillEllipse (Rectangle<float> (5, 5).withCentre (p2));
     }
