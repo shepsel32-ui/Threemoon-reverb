@@ -215,9 +215,16 @@ struct Switch3 : Component
         for (int i = 0; i < 3; ++i)
         {
             g.setColour (Colour (0xfff7f8fb).withAlpha (i == index ? 1.0f : 0.72f));
-            const int tx = labelsLeft ? 0 : 98;
+            const int tx = labelsLeft ? 0 : 110;
             g.drawText (names[i].toLowerCase(), tx, 30 + i * 29, 62, 25,
                         labelsLeft ? Justification::centredRight : Justification::centredLeft);
+
+            // Fine white alignment ticks keep the three labels visually tied
+            // to their switch detents without changing the switch or knob layout.
+            g.setColour (Colours::white.withAlpha (0.78f));
+            const float guideY = 42.5f + 29.0f * (float) i;
+            g.drawLine (labelsLeft ? 64.0f : 96.0f, guideY,
+                        labelsLeft ? 69.0f : 101.0f, guideY, 1.0f);
         }
         const Point<float> c (72.0f, 72.0f);
         // Use the continuously interpolated position, not a rounded detent,
