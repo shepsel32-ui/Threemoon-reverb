@@ -278,8 +278,10 @@ struct Switch3 : Component
     void mouseDrag (const MouseEvent& e) override { mouseDown (e); }
     void paint (Graphics& g) override
     {
-        // Faceplate, physical knob artwork and all indicators share one scaled
-        // 900x900 coordinate system so resizing cannot separate the controls.
+        // Paint the artwork and all live overlays in one shared coordinate
+        // space. Previously the background was painted at a fixed 900x900
+        // before the scale transform, so the controls moved but the faceplate
+        // stayed behind when the editor was resized.
         const float scale = jmin ((float) getWidth() / 900.0f,
                                   (float) getHeight() / 900.0f);
         const float offsetX = (getWidth() - 900.0f * scale) * 0.5f;
@@ -299,43 +301,30 @@ struct Switch3 : Component
                               Justification::centred, 1);
         }
 
-        // Decode the exact transparent knob artwork bundled in Assets.
-        static const Image knobArtwork = [] ()
-        {
-            MemoryOutputStream decoded;
-            const auto encoded = String::fromUTF8 (BinaryData::ThreemoonKnob_webp_b64,
-                                                    BinaryData::ThreemoonKnob_webp_b64Size);
-            if (! Base64::convertFromBase64 (decoded, encoded))
-                return Image {};
-            return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
-        } ();
-
+        // Animate the six existing faceplate knob indicators. Slider components
+        // remain invisible hit targets; all artwork and overlays share this scale.
         const float knobCentres[6][2] = {
             { 178.0f, 216.0f }, { 178.0f, 416.0f }, { 354.0f, 365.0f },
             { 533.0f, 365.0f }, { 700.0f, 420.0f }, { 700.0f, 216.0f }
         };
-        if (knobArtwork.isValid())
+        for (int i = 0; i < 6; ++i)
         {
-            constexpr float knobSize = 164.0f;
-            const float imageScale = knobSize / (float) knobArtwork.getWidth();
-            for (int i = 0; i < 6; ++i)
-            {
-                const float cx = knobCentres[i][0], cy = knobCentres[i][1];
-                const float p = jlimit (0.0f, 1.0f, amp.v (knobIds[i]) / 10.0f);
-                // The uploaded indicator starts at 5 o'clock. Rotate it through
-                // the 7-to-5 o'clock sweep as the parameter moves from min to max.
-                const float rotation = MathConstants<float>::halfPi
-                                     + p * MathConstants<float>::pi * 1.5f;
-                const auto transform = AffineTransform::translation
-                    (-knobArtwork.getWidth() * 0.5f, -knobArtwork.getHeight() * 0.5f)
-                    .scaled (imageScale)
-                    .rotated (rotation)
-                    .translated (cx, cy);
-                g.drawImageTransformed (knobArtwork, transform, false);
-            }
+            const float cx = knobCentres[i][0], cy = knobCentres[i][1];
+            g.setColour (Colour (0xff10141b));
+            g.fillRoundedRectangle (cx - 3.2f, cy - 91.0f, 6.4f, 27.0f, 2.0f);
+            const float p = amp.v (knobIds[i]) / 10.0f;
+            const float angle = MathConstants<float>::pi * (3.0f / 4.0f)
+                              + p * MathConstants<float>::pi * 1.5f;
+            const Point<float> inner (cx + std::cos (angle) * 62.0f,
+                                      cy + std::sin (angle) * 62.0f);
+            const Point<float> outer (cx + std::cos (angle) * 80.0f,
+                                      cy + std::sin (angle) * 80.0f);
+            g.setColour (Colour (0xff05070b));
+            g.drawLine ({ inner, outer }, 7.0f);
+            g.setColour (Colours::white);
+            g.drawLine ({ inner, outer }, 4.0f);
         }
 
-        // Live status LEDs remain aligned to their artwork positions.
         led (g, 193.0f, 594.0f, amp.favOn());
         led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
     }
@@ -674,9 +663,17 @@ struct Editor : AudioProcessorEditor, Timer
             g.fillEllipse (x - 4.0f, y - 5.0f, 5.0f, 4.0f);
         }
     }
-    void paint (Graphics& g) override
+        void paint (Graphics& g) override
     {
-        // Use the exact supplied 900x900 pedal artwork as the faceplate.
+        // Faceplate, physical knob artwork and all indicators share one scaled
+        // 900x900 coordinate system so resizing cannot separate the controls.
+        const float scale = jmin ((float) getWidth() / 900.0f,
+                                  (float) getHeight() / 900.0f);
+        const float offsetX = (getWidth() - 900.0f * scale) * 0.5f;
+        const float offsetY = (getHeight() - 900.0f * scale) * 0.5f;
+        Graphics::ScopedSaveState saved (g);
+        g.addTransform (AffineTransform::translation (offsetX, offsetY).scaled (scale));
+
         static const Image originalArtwork = ImageCache::getFromMemory
             (BinaryData::ThreemoonInterface_jpg, BinaryData::ThreemoonInterface_jpgSize);
         if (originalArtwork.isValid())
@@ -685,41 +682,43 @@ struct Editor : AudioProcessorEditor, Timer
         {
             g.fillAll (Colours::black);
             g.setColour (Colours::white);
-            g.drawFittedText ("Threemoon artwork could not be loaded", getLocalBounds(),
+            g.drawFittedText ("Threemoon artwork could not be loaded", Rectangle<int> (0, 0, 900, 900),
                               Justification::centred, 1);
         }
 
-        const float scale = (float) getWidth() / 900.0f;
-        Graphics::ScopedSaveState saved (g);
-        g.addTransform (AffineTransform::scale (scale));
-        // Animate the position markers on the six physical knobs printed in
-        // the artwork. The slider components themselves are invisible hit areas,
-        // so no second knob is ever drawn over the supplied faceplate.
+        static const Image knobArtwork = [] ()
+        {
+            MemoryOutputStream decoded;
+            const auto encoded = String::fromUTF8 (BinaryData::ThreemoonKnob_webp_b64,
+                                                    BinaryData::ThreemoonKnob_webp_b64Size);
+            if (! Base64::convertFromBase64 (decoded, encoded))
+                return Image {};
+            return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
+        } ();
+
         const float knobCentres[6][2] = {
             { 178.0f, 216.0f }, { 178.0f, 416.0f }, { 354.0f, 365.0f },
             { 533.0f, 365.0f }, { 700.0f, 420.0f }, { 700.0f, 216.0f }
         };
-        for (int i = 0; i < 6; ++i)
+        if (knobArtwork.isValid())
         {
-            const float cx = knobCentres[i][0], cy = knobCentres[i][1];
-            // Hide the artwork's fixed twelve-o'clock index line, then redraw
-            // that same style of index at the live parameter angle.
-            g.setColour (Colour (0xff10141b));
-            g.fillRoundedRectangle (cx - 3.2f, cy - 91.0f, 6.4f, 27.0f, 2.0f);
-            const float p = amp.v (knobIds[i]) / 10.0f;
-            const float angle = MathConstants<float>::pi * (2.0f / 3.0f)
-                              + p * MathConstants<float>::pi * (5.0f / 3.0f);
-            const Point<float> inner (cx + std::cos (angle) * 62.0f,
-                                      cy + std::sin (angle) * 62.0f);
-            const Point<float> outer (cx + std::cos (angle) * 80.0f,
-                                      cy + std::sin (angle) * 80.0f);
-            g.setColour (Colour (0xff05070b));
-            g.drawLine ({ inner, outer }, 7.0f);
-            g.setColour (Colours::white);
-            g.drawLine ({ inner, outer }, 4.0f);
+            constexpr float knobSize = 164.0f;
+            const float imageScale = knobSize / (float) knobArtwork.getWidth();
+            for (int i = 0; i < 6; ++i)
+            {
+                const float cx = knobCentres[i][0], cy = knobCentres[i][1];
+                const float p = jlimit (0.0f, 1.0f, amp.v (knobIds[i]) / 10.0f);
+                const float rotation = MathConstants<float>::halfPi
+                                     + p * MathConstants<float>::pi * 1.5f;
+                const auto transform = AffineTransform::translation
+                    (-knobArtwork.getWidth() * 0.5f, -knobArtwork.getHeight() * 0.5f)
+                    .scaled (imageScale)
+                    .rotated (rotation)
+                    .translated (cx, cy);
+                g.drawImageTransformed (knobArtwork, transform, false);
+            }
         }
 
-        // Reflect the live favourite and bypass states over the artwork LEDs.
         led (g, 193.0f, 594.0f, amp.favOn());
         led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
     }
