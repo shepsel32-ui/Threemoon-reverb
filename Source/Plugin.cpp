@@ -723,8 +723,10 @@ struct Editor : AudioProcessorEditor, Timer
                                            Colour (0xff063c9a), 450.0f, 900.0f, false));
         g.fillEllipse (horizon);
         g.setColour (Colour (0xffd7f6ff).withAlpha (0.72f));
-        g.drawArc (horizon.getX(), horizon.getY(), horizon.getWidth(), horizon.getHeight(),
-                   MathConstants<float>::pi, MathConstants<float>::twoPi, 3.0f);
+        Path horizonRim;
+        horizonRim.addArc (horizon.getX(), horizon.getY(), horizon.getWidth(), horizon.getHeight(),
+                           MathConstants<float>::pi, MathConstants<float>::twoPi);
+        g.strokePath (horizonRim, PathStrokeType (3.0f));
         glow (450, 825, 760, 115, Colour (0xff168bff));
 
         // Fine double-line chrome frame.
