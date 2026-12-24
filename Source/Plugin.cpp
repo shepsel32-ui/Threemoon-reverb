@@ -14,15 +14,15 @@ static APVTS::ParameterLayout layout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "verb", 1 }, "Verb", StringArray { "Plate", "Room", "Spring" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "io", 1 }, "I/O", StringArray { "Auto", "Mono", "Stereo" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "mod", 1 }, "Mod", StringArray { "Off", "Light", "Deep" }, 0));
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_angelic", 1 }, "Shimmer angelic", false));
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_floating", 1 }, "Shimmer floating", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_angelic", 1 }, "Shimmer angelic", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_floating", 1 }, "Shimmer floating", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_atmospheric", 1 }, "Shimmer atmospheric", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_dark", 1 }, "Shimmer dark", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_cinematic", 1 }, "Shimmer cinematic", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_crackling", 1 }, "Shimmer crackling", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_grains", 1 }, "Shimmer grains", true));
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_textures", 1 }, "Shimmer textures", true));
-    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_drones", 1 }, "Shimmer drones", true));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_textures", 1 }, "Shimmer textures", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "shimmer_drones", 1 }, "Shimmer drones", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "on", 1 }, "On", true));
     return l;
 }
