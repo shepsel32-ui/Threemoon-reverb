@@ -220,8 +220,11 @@ struct Switch3 : Component
                         labelsLeft ? Justification::centredRight : Justification::centredLeft);
         }
         const Point<float> c (72.0f, 72.0f);
-        const float leverY[] = { 48.0f, 72.0f, 96.0f };
-        const Point<float> tip (72.0f, leverY[jlimit (0, 2, roundToInt (pos))]);
+        // Use the continuously interpolated position, not a rounded detent,
+        // so the lever visibly glides between all three switch positions.
+        const float smoothPosition = jlimit (0.0f, 2.0f, pos);
+        const float tipY = 48.0f + smoothPosition * 24.0f;
+        const Point<float> tip (72.0f, tipY);
         auto housing = Rectangle<float> (43.0f, 43.0f).withCentre (c);
         g.setGradientFill (ColourGradient (Colour (0xfffafcff), housing.getX(), housing.getY(),
                                            Colour (0xff59636e), housing.getRight(), housing.getBottom(), true));
@@ -356,7 +359,7 @@ struct Editor : AudioProcessorEditor, Timer
         on.tap = [this] { amp.set ("on", amp.v ("on") > 0.5f ? 0.0f : 1.0f); };
         load.onClick = [this] { presetList(); };
         save.onClick = [this] { choose (true); };
-        setSize (900, 900); startTimerHz (30);
+        setSize (900, 900); startTimerHz (60);
     }
     ~Editor() override { setLookAndFeel (nullptr); }
 
@@ -395,7 +398,13 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void timerCallback() override
     {
-        for (auto* s : { &verb, &mod }) { s->pos += ((float) s->index - s->pos) * 0.4f; s->repaint(); }
+        for (auto* s : { &verb, &mod })
+        {
+            const float target = (float) s->index;
+            s->pos += (target - s->pos) * 0.24f;
+            if (std::abs (target - s->pos) < 0.001f) s->pos = target;
+            s->repaint();
+        }
         repaint();
     }
     void led (Graphics& g, float x, float y, bool lit)
