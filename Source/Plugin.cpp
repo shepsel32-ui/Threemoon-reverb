@@ -408,6 +408,7 @@ struct Editor : AudioProcessorEditor, Timer
         // Enable the native bottom-right corner drag handle for resizing.
         setResizable (true, true);
         setResizeLimits (600, 600, 1440, 1440);
+        if (auto* constrainer = getConstrainer()) constrainer->setFixedAspectRatio (1.0);
         const Rectangle<int> bounds[] = {
             { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
             { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
