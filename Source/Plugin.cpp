@@ -142,8 +142,9 @@ struct Amp : AudioProcessor
         wet.setTargetValue (std::sin (mix * MathConstants<float>::halfPi));
         preT.setTargetValue (1.0f + v ("predelay") * 25.0f * ms);
         const float shim = v ("shimmer") / 10.0f, depth = (mod == 0 ? 0.0f : mod == 1 ? 0.15f : 0.6f) * ms;
-        // Keep pitch-shifted regeneration conservative and ramp it smoothly.
-        shimmerFeedback.setTargetValue (shim * 0.25f);
+        // Restore a clearly audible shimmer range while keeping regeneration bounded.
+        // The output-aware guard below limits feedback only when the wet tail grows loud.
+        shimmerFeedback.setTargetValue (shim * 0.40f);
         const float win = 80.0f * ms;
         // Let the complete pre-delay content pass, then preserve most of the
         // natural decay before gently fading only the wet output. DECAY sets
@@ -208,7 +209,7 @@ struct Amp : AudioProcessor
             // prevents the shimmer cross-loop from building energy after the
             // player stops, while leaving the main DECAY feedback path intact.
             const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
-            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.45f);
+            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.80f);
             for (int c = 0; c < 2; ++c)
             {
                 pitch[c].write (out[c]);
