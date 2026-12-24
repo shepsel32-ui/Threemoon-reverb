@@ -628,34 +628,131 @@ struct Editor : AudioProcessorEditor, Timer
         const float scale = (float) getWidth() / 900.0f;
         Graphics::ScopedSaveState saved (g);
         g.addTransform (AffineTransform::scale (scale));
-        auto area = Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f).reduced (5.0f);
-        ColourGradient blue (Colour (0xff087ce8), 0.0f, 0.0f,
-                             Colour (0xff004da9), (float) getWidth(), (float) getHeight(), false);
-        blue.addColour (0.48, Colour (0xff0872d9));
-        g.setGradientFill (blue); g.fillRoundedRectangle (area, 8.0f);
-        for (int y = 10; y < 890; y += 3)
+
+        // Deep-space blue base with a softly illuminated centre.
+        auto area = Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f).reduced (4.0f);
+        g.setGradientFill (ColourGradient (Colour (0xff02091e), 0.0f, 0.0f,
+                                           Colour (0xff01051a), 900.0f, 900.0f, false));
+        g.fillRoundedRectangle (area, 18.0f);
+        auto glow = [&g] (float x, float y, float w, float h, Colour c)
         {
-            const float alpha = (y < 85 || y > getHeight() - 85) ? 0.045f : 0.012f;
-            g.setColour (Colour (0xffd9efff).withAlpha (alpha));
-            g.drawHorizontalLine (y, 10.0f, 890.0f);
+            auto r = Rectangle<float> (w, h).withCentre ({ x, y });
+            g.setGradientFill (ColourGradient (c.withAlpha (0.0f), x, y,
+                                               c.withAlpha (0.25f), x + w * 0.34f, y + h * 0.34f, true));
+            g.fillEllipse (r);
+        };
+        glow (450, 470, 610, 780, Colour (0xff087cff));
+        glow (450, 520, 260, 620, Colour (0xff20b8ff));
+        glow (170, 300, 340, 500, Colour (0xff155bd4));
+        glow (760, 280, 300, 480, Colour (0xff2468e9));
+
+        // A diagonal, cloud-like nebula gives the panel its Milky Way backdrop.
+        for (int i = 0; i < 18; ++i)
+        {
+            const float t = (float) i / 17.0f;
+            const float x = 120.0f + t * 660.0f;
+            const float y = 720.0f - t * 520.0f;
+            const float w = 170.0f + 70.0f * std::sin (t * MathConstants<float>::pi);
+            const float h = 78.0f + 34.0f * std::cos (t * MathConstants<float>::pi);
+            auto r = Rectangle<float> (w, h).withCentre ({ x, y });
+            g.setGradientFill (ColourGradient (Colour (0xff36baff).withAlpha (0.015f), r.getX(), r.getY(),
+                                               Colour (0xff9a7bff).withAlpha (0.19f), r.getRight(), r.getBottom(), true));
+            g.fillEllipse (r);
         }
-        g.setColour (Colour (0xff8bcaff).withAlpha (0.8f)); g.drawRoundedRectangle (area, 8.0f, 3.0f);
-        g.setColour (Colour (0xff003b83).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (3.0f), 7.0f, 2.0f);
-        g.setColour (Colour (0xffeaf4ff)); g.setFont (FontOptions (knobNames[0] == nullptr ? 16.0f : 18.0f, Font::bold));
+
+        // Fine star field, deterministic so the artwork does not flicker while audio plays.
+        Random stars (0x3a71u);
+        for (int i = 0; i < 420; ++i)
+        {
+            const float x = 14.0f + stars.nextFloat() * 872.0f;
+            const float y = 14.0f + stars.nextFloat() * 872.0f;
+            const float radius = 0.45f + stars.nextFloat() * 1.45f;
+            const float alpha = 0.22f + stars.nextFloat() * 0.72f;
+            g.setColour (Colour (0xffd8edff).withAlpha (alpha));
+            g.fillEllipse (x, y, radius, radius);
+        }
+        for (auto p : { Point<float> (120, 110), Point<float> (260, 62), Point<float> (650, 88),
+                        Point<float> (790, 150), Point<float> (85, 590), Point<float> (820, 580),
+                        Point<float> (310, 690), Point<float> (585, 730) })
+        {
+            g.setColour (Colour (0xff9bdcff).withAlpha (0.65f));
+            g.drawLine (p.x - 10, p.y, p.x + 10, p.y, 1.0f);
+            g.drawLine (p.x, p.y - 10, p.x, p.y + 10, 1.0f);
+            g.fillEllipse (p.x - 2, p.y - 2, 4, 4);
+        }
+
+        // Small three-phase moon motif above the two selector switches.
+        auto moon = [&g] (float x, float y, float radius, bool crescent)
+        {
+            auto r = Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ x, y });
+            g.setGradientFill (ColourGradient (Colour (0xfff8fdff), r.getX(), r.getY(),
+                                               Colour (0xff9abce4), r.getRight(), r.getBottom(), true));
+            g.fillEllipse (r);
+            if (crescent)
+            {
+                g.setColour (Colour (0xff071632));
+                g.fillEllipse (Rectangle<float> (radius * 1.75f, radius * 2.1f).withCentre ({ x + radius * 0.58f, y - radius * 0.04f }));
+            }
+            else
+            {
+                g.setColour (Colours::white.withAlpha (0.25f));
+                g.fillEllipse (r.reduced (radius * 0.28f));
+            }
+        };
+        moon (360, 52, 27, true); moon (450, 52, 35, false); moon (540, 52, 27, true);
+
+        // Distant planetary bodies along the lower sides and a blue planetary horizon.
+        auto planet = [&g] (float x, float y, float radius, Colour edge, Colour centre)
+        {
+            auto r = Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre ({ x, y });
+            g.setColour (edge.withAlpha (0.22f));
+            g.fillEllipse (r.expanded (7.0f));
+            g.setGradientFill (ColourGradient (centre, x - radius * 0.35f, y - radius * 0.55f,
+                                               edge, x + radius * 0.75f, y + radius * 0.65f, true));
+            g.fillEllipse (r);
+            g.setColour (Colours::white.withAlpha (0.16f));
+            g.drawEllipse (r.reduced (2.0f), 1.2f);
+        };
+        planet (12, 620, 105, Colour (0xff1a9cff), Colour (0xff164b91));
+        planet (888, 620, 102, Colour (0xffd9b8a0), Colour (0xff725b70));
+        planet (270, 552, 24, Colour (0xff8e9bc9), Colour (0xff18264e));
+
+        // Curved blue planet rising behind the logo.
+        auto horizon = Rectangle<float> (1030.0f, 330.0f).withCentre ({ 450.0f, 885.0f });
+        g.setGradientFill (ColourGradient (Colour (0xffa8e8ff), 450.0f, 715.0f,
+                                           Colour (0xff063c9a), 450.0f, 900.0f, false));
+        g.fillEllipse (horizon);
+        g.setColour (Colour (0xffd7f6ff).withAlpha (0.72f));
+        g.drawArc (horizon.getX(), horizon.getY(), horizon.getWidth(), horizon.getHeight(),
+                   MathConstants<float>::pi, MathConstants<float>::twoPi, 3.0f);
+        glow (450, 825, 760, 115, Colour (0xff168bff));
+
+        // Fine double-line chrome frame.
+        g.setColour (Colour (0xffa8d9ff).withAlpha (0.95f));
+        g.drawRoundedRectangle (area, 18.0f, 2.2f);
+        g.setColour (Colour (0xffe9f5ff).withAlpha (0.65f));
+        g.drawRoundedRectangle (area.reduced (4.0f), 15.0f, 1.0f);
+
+        // Panel typography and status indicators.
+        g.setColour (Colour (0xfff7f8ff));
+        g.setFont (FontOptions (18.0f, Font::bold));
         g.drawText ("DECAY", 105, 260, 155, 30, Justification::centred);
         g.drawText ("PRE-DELAY", 105, 460, 155, 30, Justification::centred);
         g.drawText ("LOW", 275, 405, 155, 30, Justification::centred);
         g.drawText ("HIGH", 465, 405, 155, 30, Justification::centred);
         g.drawText ("SHIMMER", 625, 460, 155, 30, Justification::centred);
         g.drawText ("MIX", 625, 260, 155, 30, Justification::centred);
+
         g.setFont (FontOptions (55.0f, Font::bold));
-        g.drawText ("Thremoon", 270, 665, 360, 70, Justification::centred);
+        g.drawText ("Threemoon", 270, 665, 360, 70, Justification::centred);
         g.setFont (FontOptions (18.0f, Font::bold));
+        g.drawText ("R  E  V  E  R  B", 345, 735, 210, 30, Justification::centred);
+        g.drawLine (275, 750, 350, 750, 1.0f);
+        g.drawLine (550, 750, 625, 750, 1.0f);
         g.drawText ("FAV", 145, 555, 105, 25, Justification::centred);
         g.drawText ("ON", 650, 555, 105, 25, Justification::centred);
         led (g, 197, 600, amp.favOn()); led (g, 707, 600, amp.v ("on") > 0.5f);
-    }
-};
+    }};
 
 AudioProcessorEditor* Amp::createEditor() { return new Editor (*this); }
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Amp(); }
