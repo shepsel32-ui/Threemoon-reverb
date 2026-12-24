@@ -440,9 +440,19 @@ struct Editor : AudioProcessorEditor, Timer
             knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
             knobs[i].setPopupDisplayEnabled (true, false, this);
             addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
+            // The artwork already contains the physical knobs. Keep this Slider
+            // as an invisible hit target so it controls the parameter without
+            // painting a second knob over the supplied faceplate.
+            knobs[i].setAlpha (0.0f);
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
-        for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
+        for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save })
+        {
+            addAndMakeVisible (c);
+            // The switch, footswitch and preset artwork is also printed on
+            // the faceplate. These components remain interactive hit targets only.
+            c->setAlpha (0.0f);
+        }
         io.setVisible (false);
         fav.tap = [this] { amp.favTap(); };
         fav.hold = [this] { amp.favHold(); };
