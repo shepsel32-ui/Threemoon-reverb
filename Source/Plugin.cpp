@@ -221,20 +221,18 @@ struct Foot : Component, Timer
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (5.0f);
-        auto c = r.getCentre();
-        g.setColour (Colour (0xff171b22)); g.fillEllipse (r);
-        g.setColour (Colour (0xff858d96)); g.drawEllipse (r.reduced (2.0f), 3.0f);
-        auto ring = r.reduced (10.0f);
-        g.setColour (Colour (0xffc4cbd1)); g.fillEllipse (ring);
-        g.setColour (Colour (0xff555d66)); g.drawEllipse (ring.reduced (3.0f), 2.0f);
-        auto cap = ring.reduced (12.0f);
-        g.setColour (Colour (0xffd9dee3)); g.fillEllipse (cap);
-        g.setColour (Colour (0xfff4f6f8)); g.drawEllipse (cap.reduced (2.0f), 1.5f);
-        if (isMouseButtonDown())
-        {
-            g.setColour (Colour (0xff68727c).withAlpha (0.45f));
-            g.fillEllipse (cap.reduced (4.0f));
-        }
+        auto ring = r.reduced (2.0f);
+        g.setColour (Colour (0xff090c12)); g.fillEllipse (r);
+        g.setGradientFill (ColourGradient (Colour (0xfff4f6f8), ring.getX(), ring.getY(),
+                                           Colour (0xff666e77), ring.getRight(), ring.getBottom(), true));
+        g.fillEllipse (ring);
+        g.setColour (Colour (0xff333a43)); g.drawEllipse (ring.reduced (3.0f), 3.0f);
+        auto inner = ring.reduced (10.0f);
+        g.setGradientFill (ColourGradient (Colour (0xfffafbfc), inner.getX(), inner.getY(),
+                                           Colour (0xff929aa2), inner.getRight(), inner.getBottom(), true));
+        g.fillEllipse (inner);
+        g.setColour (Colour (0xff5c646d)); g.drawEllipse (inner.reduced (3.0f), 2.0f);
+        if (isMouseButtonDown()) { g.setColour (Colours::black.withAlpha (0.16f)); g.fillEllipse (inner.reduced (5.0f)); }
     }
 };
 
@@ -244,25 +242,40 @@ struct Look : LookAndFeel_V4
     {
         auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.0f);
         auto c = r.getCentre();
-        g.setColour (Colour (0xff080b12)); g.fillEllipse (r);
-        g.setColour (Colour (0xff303640)); g.drawEllipse (r.reduced (2.0f), 2.0f);
-        auto inner = r.reduced (17.0f);
-        g.setColour (Colour (0xffaeb5bd)); g.fillEllipse (inner);
-        g.setColour (Colour (0xffe5e8eb)); g.drawEllipse (inner.reduced (2.0f), 1.5f);
-        g.setColour (Colour (0xff7f8992));
-        for (int i = 0; i < 12; ++i)
+        Path scalloped;
+        for (int i = 0; i <= 120; ++i)
         {
-            const float angle = MathConstants<float>::twoPi * (float) i / 12.0f;
-            const float r1 = inner.getWidth() * 0.12f, r2 = inner.getWidth() * 0.43f;
-            Point<float> p1 (c.x + std::cos (angle) * r1, c.y + std::sin (angle) * r1);
-            Point<float> p2 (c.x + std::cos (angle) * r2, c.y + std::sin (angle) * r2);
-            g.drawLine ({ p1, p2 }, 0.7f);
+            const float t = MathConstants<float>::twoPi * (float) i / 120.0f;
+            const float radius = 0.965f + 0.035f * std::cos (t * 10.0f);
+            Point<float> q (c.x + std::cos (t) * r.getWidth() * 0.5f * radius,
+                            c.y + std::sin (t) * r.getHeight() * 0.5f * radius);
+            if (i == 0) scalloped.startNewSubPath (q); else scalloped.lineTo (q);
+        }
+        scalloped.closeSubPath();
+        g.setColour (Colour (0xff05070b)); g.fillPath (scalloped);
+        g.setColour (Colour (0xff252b34)); g.strokePath (scalloped, PathStrokeType (3.0f));
+        auto rim = r.reduced (9.0f);
+        g.setGradientFill (ColourGradient (Colour (0xff4a515b), rim.getX(), rim.getY(),
+                                           Colour (0xff080b10), rim.getRight(), rim.getBottom(), false));
+        g.fillEllipse (rim);
+        auto face = r.reduced (27.0f);
+        g.setGradientFill (ColourGradient (Colour (0xfff3f4f5), face.getX(), face.getY(),
+                                           Colour (0xffaeb4ba), face.getRight(), face.getBottom(), true));
+        g.fillEllipse (face);
+        g.setColour (Colour (0xff858c93)); g.drawEllipse (face.reduced (1.5f), 1.4f);
+        for (int i = 0; i < 48; ++i)
+        {
+            const float t = MathConstants<float>::twoPi * (float) i / 48.0f;
+            Point<float> q (c.x + std::cos (t) * face.getWidth() * 0.43f,
+                            c.y + std::sin (t) * face.getHeight() * 0.43f);
+            g.setColour (Colour (0xff737b83).withAlpha (0.16f)); g.drawLine ({ c, q }, 0.55f);
         }
         const float angle = a + p * (b - a);
-        Point<float> p1 (c.x + std::cos (angle) * r.getWidth() * 0.32f, c.y + std::sin (angle) * r.getWidth() * 0.32f);
-        Point<float> p2 (c.x + std::cos (angle) * r.getWidth() * 0.47f, c.y + std::sin (angle) * r.getWidth() * 0.47f);
+        Point<float> p1 (c.x + std::cos (angle) * r.getWidth() * 0.34f,
+                         c.y + std::sin (angle) * r.getHeight() * 0.34f);
+        Point<float> p2 (c.x + std::cos (angle) * r.getWidth() * 0.47f,
+                         c.y + std::sin (angle) * r.getHeight() * 0.47f);
         g.setColour (Colours::white); g.drawLine ({ p1, p2 }, 5.0f);
-        g.setColour (Colour (0xffd8dde2)); g.fillEllipse (Rectangle<float> (5, 5).withCentre (p2));
     }
 };
 
@@ -351,11 +364,19 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void paint (Graphics& g) override
     {
-        auto area = getLocalBounds().toFloat();
-        ColourGradient blue (Colour (0xff0877df), 0, 0, Colour (0xff0050b5), (float) getWidth(), (float) getHeight(), false);
-        blue.addColour (0.45, Colour (0xff0870d2)); blue.addColour (1.0, Colour (0xff00449c));
-        g.setGradientFill (blue); g.fillRoundedRectangle (area.reduced (5), 18.0f);
-        g.setColour (Colour (0xff55aaff).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (7), 16.0f, 3.0f);
+        auto area = getLocalBounds().toFloat().reduced (5.0f);
+        ColourGradient blue (Colour (0xff087ce8), 0.0f, 0.0f,
+                             Colour (0xff004da9), (float) getWidth(), (float) getHeight(), false);
+        blue.addColour (0.48, Colour (0xff0872d9));
+        g.setGradientFill (blue); g.fillRoundedRectangle (area, 8.0f);
+        for (int y = 10; y < getHeight() - 10; y += 3)
+        {
+            const float alpha = (y < 85 || y > getHeight() - 85) ? 0.045f : 0.012f;
+            g.setColour (Colour (0xffd9efff).withAlpha (alpha));
+            g.drawHorizontalLine (y, 10.0f, (float) getWidth() - 10.0f);
+        }
+        g.setColour (Colour (0xff8bcaff).withAlpha (0.8f)); g.drawRoundedRectangle (area, 8.0f, 3.0f);
+        g.setColour (Colour (0xff003b83).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (3.0f), 7.0f, 2.0f);
         g.setColour (Colour (0xffeaf4ff)); g.setFont (FontOptions (knobNames[0] == nullptr ? 16.0f : 18.0f, Font::bold));
         g.drawText ("DECAY", 65, 265, 155, 30, Justification::centred);
         g.drawText ("PRE-DELAY", 65, 490, 155, 30, Justification::centred);
@@ -363,10 +384,8 @@ struct Editor : AudioProcessorEditor, Timer
         g.drawText ("HIGH", 475, 490, 155, 30, Justification::centred);
         g.drawText ("SHIMMER", 680, 490, 155, 30, Justification::centred);
         g.drawText ("MIX", 680, 265, 155, 30, Justification::centred);
-        g.setFont (FontOptions (42.0f, Font::italic));
-        g.drawText ("THREMOON", 250, 600, 400, 58, Justification::centred);
-        g.setFont (FontOptions (15.0f, Font::bold));
-        g.drawText ("REVERB", 340, 655, 220, 24, Justification::centred);
+        g.setFont (FontOptions (55.0f, Font::bold));
+        g.drawText ("Thremoon", 250, 755, 400, 62, Justification::centred);
         g.setFont (FontOptions (18.0f, Font::bold));
         g.drawText ("FAV", 145, 660, 105, 25, Justification::centred);
         g.drawText ("ON", 630, 660, 105, 25, Justification::centred);
