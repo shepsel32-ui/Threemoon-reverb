@@ -40,6 +40,7 @@ struct Amp : AudioProcessor
     SmoothedValue<float> dry, wet, preT, shimmerFeedback, feedbackGain[8];
     float limiterGain = 1.0f;
     float wetTailGain = 1.0f;
+    float inputEnvelope = 0.0f;
     int inputSilenceSamples = 0;
     double sr = 44100;
 
@@ -106,6 +107,7 @@ struct Amp : AudioProcessor
         for (auto& gain : feedbackGain) gain.reset (sr, 0.05);
         limiterGain = 1.0f;
         wetTailGain = 1.0f;
+        inputEnvelope = 0.0f;
         inputSilenceSamples = 0;
     }
     void releaseResources() override {}
@@ -146,24 +148,29 @@ struct Amp : AudioProcessor
         // Let the complete pre-delay content pass, then preserve most of the
         // natural decay before gently fading only the wet output. DECAY sets
         // the main timing; SHIMMER extends the hold and fade for its longer tail.
-        const int tailHoldSamples = jmax (1, roundToInt ((rt * 0.70f + v ("predelay") * 0.025f + rt * 0.10f * shim) * (float) sr));
-        const int tailFadeSamples = jmax (1, roundToInt (rt * (0.35f + 0.25f * shim) * (float) sr));
+        const int tailHoldSamples = jmax (1, roundToInt ((rt * 0.90f + v ("predelay") * 0.025f + rt * 0.12f * shim) * (float) sr));
+        const int tailFadeSamples = jmax (1, roundToInt (rt * (0.75f + 0.30f * shim) * (float) sr));
 
         for (int n = 0; n < buf.getNumSamples(); ++n)
         {
             float in[2] = { buf.getSample (0, n), stereo ? buf.getSample (1, n) : buf.getSample (0, n) };
             if (mono) in[0] = in[1] = 0.5f * (in[0] + in[1]);
-            // Detect input silence only; never gate or clear the reverb feedback.
+            // Use a smoothed input envelope so low-level noise does not keep
+            // resetting the tail timer. This detector never gates the reverb input.
             const float inputPeak = jmax (std::abs (in[0]), std::abs (in[1]));
-            if (inputPeak > 0.00008f) inputSilenceSamples = 0;
+            const float inputCoeff = inputPeak > inputEnvelope ? 0.20f : 0.0015f;
+            inputEnvelope += inputCoeff * (inputPeak - inputEnvelope);
+            if (inputEnvelope > 0.00020f) inputSilenceSamples = 0;
             else if (inputSilenceSamples < std::numeric_limits<int>::max() - 1) ++inputSilenceSamples;
             if (inputSilenceSamples <= tailHoldSamples)
-                wetTailGain += (1.0f - wetTailGain) * 0.0025f;
+                wetTailGain += (1.0f - wetTailGain) * 0.0015f;
             else
             {
                 const float fadeProgress = jlimit (0.0f, 1.0f,
                     (float) (inputSilenceSamples - tailHoldSamples) / (float) tailFadeSamples);
-                wetTailGain = jmin (wetTailGain, 1.0f - fadeProgress);
+                // Smooth exponential fade: no abrupt endpoint and no feedback reset.
+                const float fadeGain = std::exp (-5.0f * fadeProgress);
+                wetTailGain = jmin (wetTailGain, fadeGain);
             }
             lfo += MathConstants<float>::twoPi * 0.8f / (float) sr;
             if (lfo > MathConstants<float>::twoPi) lfo -= MathConstants<float>::twoPi;
