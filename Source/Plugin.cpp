@@ -144,7 +144,7 @@ struct Amp : AudioProcessor
         const float shim = v ("shimmer") / 10.0f, depth = (mod == 0 ? 0.0f : mod == 1 ? 0.15f : 0.6f) * ms;
         // Restore a clearly audible shimmer range while keeping regeneration bounded.
         // The output-aware guard below limits feedback only when the wet tail grows loud.
-        shimmerFeedback.setTargetValue (shim * 0.25f);
+        shimmerFeedback.setTargetValue (shim * 0.40f);
         const float win = 80.0f * ms;
         // Let the complete pre-delay content pass, then preserve most of the
         // natural decay before gently fading only the wet output. DECAY sets
@@ -209,7 +209,7 @@ struct Amp : AudioProcessor
             // prevents the shimmer cross-loop from building energy after the
             // player stops, while leaving the main DECAY feedback path intact.
             const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
-            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.45f);
+            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.80f);
             for (int c = 0; c < 2; ++c)
             {
                 pitch[c].write (out[c]);
@@ -372,17 +372,6 @@ struct Look : LookAndFeel_V4
         g.setColour (Colour (0xffffffff).withAlpha (0.16f));
         g.drawEllipse (face.reduced (5.0f), 1.0f);
 
-        // Show the live SHIMMER amount directly on its knob face.
-        if (slider.getName() == "SHIMMER")
-        {
-            const double shimmerRange = slider.getMaximum() - slider.getMinimum();
-            const int shimmerPercent = shimmerRange > 0.0
-                ? jlimit (0, 100, roundToInt ((slider.getValue() - slider.getMinimum()) / shimmerRange * 100.0))
-                : 0;
-            g.setColour (Colour (0xff25313d));
-            g.setFont (FontOptions (22.0f, Font::bold));
-            g.drawText (String (shimmerPercent) + "%", face.toNearestInt(), Justification::centred, false);
-        }
 
         // One short white position marker on the black outer grip.
         const float angle = a + p * (b - a);
@@ -433,7 +422,6 @@ struct Editor : AudioProcessorEditor, Timer
             knobs[i].setRotaryParameters (MathConstants<float>::pi * (2.0f / 3.0f),
                                           MathConstants<float>::pi * (7.0f / 3.0f), true);
             knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-            if (i == 4) knobs[i].setName ("SHIMMER");
             knobs[i].setPopupDisplayEnabled (true, false, this);
             addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
