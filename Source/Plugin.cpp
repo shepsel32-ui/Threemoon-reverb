@@ -190,25 +190,35 @@ struct Amp : AudioProcessor
 
 struct Switch3 : Component
 {
-    float pos = 0; int index = 0; String title; StringArray names;
+    float pos = 0; int index = 0; String title; StringArray names; bool labelsLeft = false;
     ParameterAttachment att;
-    Switch3 (RangedAudioParameter& p, String t) : title (t), names (p.getAllValueStrings()),
+    Switch3 (RangedAudioParameter& p, String t, bool left) : title (t), names (p.getAllValueStrings()), labelsLeft (left),
         att (p, [this] (float x) { index = roundToInt (x); }) { att.sendInitialUpdate(); pos = (float) index; }
-    void mouseDown (const MouseEvent& e) override { att.setValueAsCompleteGesture ((float) jlimit (0, 2, (e.y - 24) / 28)); }
+    void mouseDown (const MouseEvent& e) override { att.setValueAsCompleteGesture ((float) jlimit (0, 2, roundToInt ((e.y - 35.0f) / 29.0f))); }
     void mouseDrag (const MouseEvent& e) override { mouseDown (e); }
     void paint (Graphics& g) override
     {
-        g.setColour (Colour (0xfff3e6c8)); g.setFont (15.0f);
-        g.drawText (title, 0, 0, getWidth(), 20, Justification::centred);
+        g.setColour (Colour (0xfff7f8fb)); g.setFont (FontOptions (18.0f, Font::bold));
+        g.drawText (title, 0, 0, getWidth(), 24, Justification::centred);
         for (int i = 0; i < 3; ++i)
         {
-            g.setColour (Colour (0xfff3e6c8).withAlpha (i == index ? 1.0f : 0.45f));
-            g.drawText (names[i], 62, 24 + i * 28, 70, 28, Justification::centredLeft);
+            g.setColour (Colour (0xfff7f8fb).withAlpha (i == index ? 1.0f : 0.72f));
+            const int tx = labelsLeft ? 0 : 82;
+            g.drawText (names[i].toLowerCase(), tx, 30 + i * 29, 62, 25,
+                        labelsLeft ? Justification::centredRight : Justification::centredLeft);
         }
-        const Point<float> c (32, 66), tip (32, 38 + pos * 28);
-        g.setColour (Colours::grey); g.fillEllipse (Rectangle<float> (34, 34).withCentre (c));
-        g.setColour (Colours::silver); g.drawLine ({ c, tip }, 9.0f);
-        g.fillEllipse (Rectangle<float> (17, 17).withCentre (tip));
+        const Point<float> c (72.0f, 72.0f);
+        const float leverY[] = { 48.0f, 72.0f, 96.0f };
+        const Point<float> tip (72.0f, leverY[jlimit (0, 2, roundToInt (pos))]);
+        auto housing = Rectangle<float> (43.0f, 43.0f).withCentre (c);
+        g.setGradientFill (ColourGradient (Colour (0xfffafcff), housing.getX(), housing.getY(),
+                                           Colour (0xff59636e), housing.getRight(), housing.getBottom(), true));
+        g.fillEllipse (housing);
+        g.setColour (Colour (0xff303943)); g.drawEllipse (housing.reduced (3.0f), 2.0f);
+        g.setColour (Colour (0xff7e8994)); g.fillEllipse (Rectangle<float> (25.0f, 25.0f).withCentre (c));
+        g.setColour (Colour (0xff151a20)); g.drawLine ({ c, tip }, 8.0f);
+        g.setColour (Colour (0xfff5f7fa)); g.drawLine ({ c, tip }, 3.0f);
+        g.setColour (Colour (0xffdce2e8)); g.fillEllipse (Rectangle<float> (12.0f, 12.0f).withCentre (tip));
     }
 };
 
@@ -288,13 +298,13 @@ struct Editor : AudioProcessorEditor, Timer
     std::unique_ptr<FileChooser> chooser;
     File folder = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Thremoon Presets");
 
-    Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB"),
-        io (*a.apvts.getParameter ("io"), "I/O"), mod (*a.apvts.getParameter ("mod"), "MOD")
+    Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB", true),
+        io (*a.apvts.getParameter ("io"), "I/O", false), mod (*a.apvts.getParameter ("mod"), "MOD", false)
     {
         setLookAndFeel (&look);
         const Rectangle<int> bounds[] = {
-            { 65, 105, 155, 155 }, { 65, 330, 155, 155 }, { 270, 330, 155, 155 },
-            { 475, 330, 155, 155 }, { 680, 330, 155, 155 }, { 680, 105, 155, 155 }
+            { 105, 105, 155, 155 }, { 105, 305, 155, 155 }, { 275, 250, 155, 155 },
+            { 465, 250, 155, 155 }, { 625, 305, 155, 155 }, { 625, 105, 155, 155 }
         };
         for (int i = 0; i < 6; ++i)
         {
@@ -305,10 +315,10 @@ struct Editor : AudioProcessorEditor, Timer
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
         for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
-        verb.setBounds (330, 120, 145, 125); mod.setBounds (500, 120, 145, 125);
+        verb.setBounds (285, 112, 145, 125); mod.setBounds (430, 112, 145, 125);
         io.setVisible (false);
-        fav.setBounds (145, 700, 105, 105); on.setBounds (630, 700, 105, 105);
-        load.setBounds (65, 830, 175, 38); save.setBounds (640, 830, 175, 38);
+        fav.setBounds (140, 650, 115, 115); on.setBounds (645, 650, 115, 115);
+        load.setBounds (55, 835, 155, 32); save.setBounds (690, 835, 155, 32);
         fav.tap = [this] { amp.favTap(); };
         fav.hold = [this] { amp.favHold(); };
         on.tap = [this] { amp.set ("on", amp.v ("on") > 0.5f ? 0.0f : 1.0f); };
@@ -378,18 +388,18 @@ struct Editor : AudioProcessorEditor, Timer
         g.setColour (Colour (0xff8bcaff).withAlpha (0.8f)); g.drawRoundedRectangle (area, 8.0f, 3.0f);
         g.setColour (Colour (0xff003b83).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (3.0f), 7.0f, 2.0f);
         g.setColour (Colour (0xffeaf4ff)); g.setFont (FontOptions (knobNames[0] == nullptr ? 16.0f : 18.0f, Font::bold));
-        g.drawText ("DECAY", 65, 265, 155, 30, Justification::centred);
-        g.drawText ("PRE-DELAY", 65, 490, 155, 30, Justification::centred);
-        g.drawText ("LOW", 270, 490, 155, 30, Justification::centred);
-        g.drawText ("HIGH", 475, 490, 155, 30, Justification::centred);
-        g.drawText ("SHIMMER", 680, 490, 155, 30, Justification::centred);
-        g.drawText ("MIX", 680, 265, 155, 30, Justification::centred);
+        g.drawText ("DECAY", 105, 260, 155, 30, Justification::centred);
+        g.drawText ("PRE-DELAY", 105, 460, 155, 30, Justification::centred);
+        g.drawText ("LOW", 275, 405, 155, 30, Justification::centred);
+        g.drawText ("HIGH", 465, 405, 155, 30, Justification::centred);
+        g.drawText ("SHIMMER", 625, 460, 155, 30, Justification::centred);
+        g.drawText ("MIX", 625, 260, 155, 30, Justification::centred);
         g.setFont (FontOptions (55.0f, Font::bold));
-        g.drawText ("Thremoon", 250, 755, 400, 62, Justification::centred);
+        g.drawText ("Thremoon", 270, 665, 360, 70, Justification::centred);
         g.setFont (FontOptions (18.0f, Font::bold));
-        g.drawText ("FAV", 145, 660, 105, 25, Justification::centred);
-        g.drawText ("ON", 630, 660, 105, 25, Justification::centred);
-        led (g, 197, 690, amp.favOn()); led (g, 682, 690, amp.v ("on") > 0.5f);
+        g.drawText ("FAV", 145, 555, 105, 25, Justification::centred);
+        g.drawText ("ON", 650, 555, 105, 25, Justification::centred);
+        led (g, 197, 600, amp.favOn()); led (g, 707, 600, amp.v ("on") > 0.5f);
     }
 };
 
