@@ -313,14 +313,19 @@ struct Look : LookAndFeel_V4
         const float markerRadius = r.getWidth() * 0.435f;
         Point<float> markerCentre (c.x + std::cos (angle) * markerRadius,
                                    c.y + std::sin (angle) * markerRadius);
-        Rectangle<float> marker (5.0f, 19.0f);
-        marker.setCentre (markerCentre);
+        Path markerShadow;
+        markerShadow.addRoundedRectangle (-3.7f, -10.7f, 7.4f, 21.4f, 1.8f);
+        markerShadow.applyTransform (AffineTransform::rotation (angle + MathConstants<float>::halfPi,
+                                                                markerCentre.x, markerCentre.y));
+        g.setColour (Colour (0xff05070b));
+        g.fillPath (markerShadow);
+
+        Path marker;
+        marker.addRoundedRectangle (-2.5f, -9.5f, 5.0f, 19.0f, 1.4f);
         marker.applyTransform (AffineTransform::rotation (angle + MathConstants<float>::halfPi,
                                                           markerCentre.x, markerCentre.y));
-        g.setColour (Colour (0xff05070b));
-        g.fillRoundedRectangle (marker.expanded (1.2f), 1.5f);
         g.setColour (Colours::white);
-        g.fillRoundedRectangle (marker, 1.4f);
+        g.fillPath (marker);
     }
 };
 
