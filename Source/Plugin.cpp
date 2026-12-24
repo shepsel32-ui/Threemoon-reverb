@@ -278,37 +278,55 @@ struct Switch3 : Component
     void mouseDrag (const MouseEvent& e) override { mouseDown (e); }
     void paint (Graphics& g) override
     {
-        g.setColour (Colour (0xfff7f8fb)); g.setFont (FontOptions (18.0f, Font::bold));
-        g.drawText (title, 0, 0, getWidth(), 24, Justification::centred);
-        for (int i = 0; i < 3; ++i)
-        {
-            g.setColour (Colour (0xfff7f8fb).withAlpha (i == index ? 1.0f : 0.72f));
-            const int tx = labelsLeft ? 0 : 110;
-            g.drawText (names[i].toLowerCase(), tx, 30 + i * 29, 62, 25,
-                        labelsLeft ? Justification::centredRight : Justification::centredLeft);
+        // Paint the artwork and all live overlays in one shared coordinate
+        // space. Previously the background was painted at a fixed 900x900
+        // before the scale transform, so the controls moved but the faceplate
+        // stayed behind when the editor was resized.
+        const float scale = jmin ((float) getWidth() / 900.0f,
+                                  (float) getHeight() / 900.0f);
+        const float offsetX = (getWidth() - 900.0f * scale) * 0.5f;
+        const float offsetY = (getHeight() - 900.0f * scale) * 0.5f;
+        Graphics::ScopedSaveState saved (g);
+        g.addTransform (AffineTransform::translation (offsetX, offsetY).scaled (scale));
 
-            // Fine white alignment ticks keep the three labels visually tied
-            // to their switch detents without changing the switch or knob layout.
-            g.setColour (Colours::white.withAlpha (0.78f));
-            const float guideY = 42.5f + 29.0f * (float) i;
-            g.drawLine (labelsLeft ? 64.0f : 96.0f, guideY,
-                        labelsLeft ? 69.0f : 101.0f, guideY, 1.0f);
+        static const Image originalArtwork = ImageCache::getFromMemory
+            (BinaryData::ThreemoonInterface_jpg, BinaryData::ThreemoonInterface_jpgSize);
+        if (originalArtwork.isValid())
+            g.drawImage (originalArtwork, Rectangle<float> (0.0f, 0.0f, 900.0f, 900.0f));
+        else
+        {
+            g.fillAll (Colours::black);
+            g.setColour (Colours::white);
+            g.drawFittedText ("Threemoon artwork could not be loaded", Rectangle<int> (0, 0, 900, 900),
+                              Justification::centred, 1);
         }
-        const Point<float> c (72.0f, 72.0f);
-        // Use the continuously interpolated position, not a rounded detent,
-        // so the lever visibly glides between all three switch positions.
-        const float smoothPosition = jlimit (0.0f, 2.0f, pos);
-        const float tipY = 48.0f + smoothPosition * 24.0f;
-        const Point<float> tip (72.0f, tipY);
-        auto housing = Rectangle<float> (43.0f, 43.0f).withCentre (c);
-        g.setGradientFill (ColourGradient (Colour (0xfffafcff), housing.getX(), housing.getY(),
-                                           Colour (0xff59636e), housing.getRight(), housing.getBottom(), true));
-        g.fillEllipse (housing);
-        g.setColour (Colour (0xff303943)); g.drawEllipse (housing.reduced (3.0f), 2.0f);
-        g.setColour (Colour (0xff7e8994)); g.fillEllipse (Rectangle<float> (25.0f, 25.0f).withCentre (c));
-        g.setColour (Colour (0xff151a20)); g.drawLine ({ c, tip }, 8.0f);
-        g.setColour (Colour (0xfff5f7fa)); g.drawLine ({ c, tip }, 3.0f);
-        g.setColour (Colour (0xffdce2e8)); g.fillEllipse (Rectangle<float> (12.0f, 12.0f).withCentre (tip));
+
+        // Animate the six existing faceplate knob indicators. Slider components
+        // remain invisible hit targets; all artwork and overlays share this scale.
+        const float knobCentres[6][2] = {
+            { 178.0f, 216.0f }, { 178.0f, 416.0f }, { 354.0f, 365.0f },
+            { 533.0f, 365.0f }, { 700.0f, 420.0f }, { 700.0f, 216.0f }
+        };
+        for (int i = 0; i < 6; ++i)
+        {
+            const float cx = knobCentres[i][0], cy = knobCentres[i][1];
+            g.setColour (Colour (0xff10141b));
+            g.fillRoundedRectangle (cx - 3.2f, cy - 91.0f, 6.4f, 27.0f, 2.0f);
+            const float p = amp.v (knobIds[i]) / 10.0f;
+            const float angle = MathConstants<float>::pi * (3.0f / 4.0f)
+                              + p * MathConstants<float>::pi * 1.5f;
+            const Point<float> inner (cx + std::cos (angle) * 62.0f,
+                                      cy + std::sin (angle) * 62.0f);
+            const Point<float> outer (cx + std::cos (angle) * 80.0f,
+                                      cy + std::sin (angle) * 80.0f);
+            g.setColour (Colour (0xff05070b));
+            g.drawLine ({ inner, outer }, 7.0f);
+            g.setColour (Colours::white);
+            g.drawLine ({ inner, outer }, 4.0f);
+        }
+
+        led (g, 193.0f, 594.0f, amp.favOn());
+        led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
     }
 };
 
@@ -470,12 +488,17 @@ struct Editor : AudioProcessorEditor, Timer
 
     void resized() override
     {
-        // Keep the pedal square and scale every control with the editor size.
-        const float scale = (float) getWidth() / 900.0f;
-        auto scaled = [scale] (Rectangle<int> r)
+        // Scale every child control from the same square 900x900 coordinate
+        // system used by the faceplate. Letterbox only if a host ignores the
+        // fixed-aspect-ratio constraint; never let controls drift from artwork.
+        const float scale = jmin ((float) getWidth() / 900.0f,
+                                  (float) getHeight() / 900.0f);
+        const int offsetX = roundToInt ((getWidth() - 900.0f * scale) * 0.5f);
+        const int offsetY = roundToInt ((getHeight() - 900.0f * scale) * 0.5f);
+        auto scaled = [scale, offsetX, offsetY] (Rectangle<int> r)
         {
-            return Rectangle<int> (roundToInt (r.getX() * scale),
-                                   roundToInt (r.getY() * scale),
+            return Rectangle<int> (offsetX + roundToInt (r.getX() * scale),
+                                   offsetY + roundToInt (r.getY() * scale),
                                    roundToInt (r.getWidth() * scale),
                                    roundToInt (r.getHeight() * scale));
         };
