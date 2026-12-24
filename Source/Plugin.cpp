@@ -219,6 +219,7 @@ struct Amp : AudioProcessor
             // player stops, while leaving the main DECAY feedback path intact.
             const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
             const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.80f);
+            const float shimmerFeedbackSample = shimmerFeedback.getNextValue() * shimmerGuard;
             for (int c = 0; c < 2; ++c)
             {
                 pitch[c].write (out[c]);
@@ -232,10 +233,14 @@ struct Amp : AudioProcessor
                 // Selectable SHIMMER DSP layers. These process only the pitch-shifted
                 // shimmer feedback signal; the main reverb and DECAY network are untouched.
                 float shimmerTone = up;
+                // Texture oscillators must follow the actual reverb signal.
+                // This prevents selected layers from generating a constant tone
+                // when the input and reverb tail are silent.
+                const float shimmerActivity = jlimit (0.0f, 1.0f, std::abs (up) * 12.0f);
                 if (v ("shimmer_drones") > 0.5f)
                     shimmerTone = 0.82f * shimmerTone + 0.18f * std::tanh (shimmerTone * 0.55f);
                 if (v ("shimmer_textures") > 0.5f)
-                    shimmerTone += 0.008f * std::sin (phase * MathConstants<float>::twoPi * 31.0f + (float) c * 1.3f);
+                    shimmerTone += 0.008f * std::sin (phase * MathConstants<float>::twoPi * 31.0f + (float) c * 1.3f) * shimmerActivity;
                 if (v ("shimmer_grains") > 0.5f)
                 {
                     const float quantised = std::floor (shimmerTone * 96.0f) / 96.0f;
@@ -246,14 +251,14 @@ struct Amp : AudioProcessor
                 if (v ("shimmer_floating") > 0.5f)
                     shimmerTone *= 0.96f + 0.04f * std::sin (lfo * 0.5f);
                 if (v ("shimmer_atmospheric") > 0.5f)
-                    shimmerTone = 0.94f * shimmerTone + 0.06f * std::sin (phase * MathConstants<float>::twoPi * 0.7f);
+                    shimmerTone = 0.94f * shimmerTone + 0.06f * std::sin (phase * MathConstants<float>::twoPi * 0.7f) * shimmerActivity;
                 if (v ("shimmer_dark") > 0.5f)
                     shimmerTone = std::tanh (shimmerTone * 0.78f);
                 if (v ("shimmer_cinematic") > 0.5f)
                     shimmerTone *= 1.04f;
                 if (v ("shimmer_crackling") > 0.5f)
-                    shimmerTone += 0.004f * std::sin (phase * MathConstants<float>::twoPi * 113.0f + (float) c);
-                fb[c] = std::tanh (shimmerTone) * shimmerFeedback.getNextValue() * shimmerGuard;
+                    shimmerTone += 0.004f * std::sin (phase * MathConstants<float>::twoPi * 113.0f + (float) c) * shimmerActivity;
+                fb[c] = std::tanh (shimmerTone) * shimmerFeedbackSample;
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
