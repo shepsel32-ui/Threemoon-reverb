@@ -343,7 +343,7 @@ struct Foot : Component, Timer
 
 struct Look : LookAndFeel_V4
 {
-    void drawRotarySlider (Graphics& g, int x, int y, int w, int h, float p, float a, float b, Slider&) override
+    void drawRotarySlider (Graphics& g, int x, int y, int w, int h, float p, float a, float b, Slider& slider) override
     {
         auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.0f);
         auto c = r.getCentre();
@@ -371,6 +371,15 @@ struct Look : LookAndFeel_V4
         // Keep the silver centre smooth like the reference pedal (no radial spokes).
         g.setColour (Colour (0xffffffff).withAlpha (0.16f));
         g.drawEllipse (face.reduced (5.0f), 1.0f);
+
+        // Show the live SHIMMER amount directly on its knob face.
+        if (slider.getName() == "SHIMMER")
+        {
+            const int shimmerPercent = roundToInt (slider.getRange().convertTo0to1 (slider.getValue()) * 100.0);
+            g.setColour (Colour (0xff25313d));
+            g.setFont (FontOptions (22.0f, Font::bold));
+            g.drawText (String (shimmerPercent) + "%", face.toNearestInt(), Justification::centred, false);
+        }
 
         // One short white position marker on the black outer grip.
         const float angle = a + p * (b - a);
@@ -421,6 +430,7 @@ struct Editor : AudioProcessorEditor, Timer
             knobs[i].setRotaryParameters (MathConstants<float>::pi * (2.0f / 3.0f),
                                           MathConstants<float>::pi * (7.0f / 3.0f), true);
             knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+            if (i == 4) knobs[i].setName ("SHIMMER");
             knobs[i].setPopupDisplayEnabled (true, false, this);
             addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
