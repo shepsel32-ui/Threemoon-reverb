@@ -216,13 +216,25 @@ struct Foot : Component, Timer
 {
     std::function<void()> tap, hold; bool held = false;
     void mouseDown (const MouseEvent&) override { held = false; if (hold) startTimer (800); repaint(); }
-    void mouseUp (const MouseEvent&) override { stopTimer(); if (! held) tap(); repaint(); }
-    void timerCallback() override { stopTimer(); held = true; hold(); }
+    void mouseUp (const MouseEvent&) override { stopTimer(); if (! held && tap) tap(); repaint(); }
+    void timerCallback() override { stopTimer(); held = true; if (hold) hold(); }
     void paint (Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat().reduced (4);
-        g.setColour (Colour (0xffb08d57)); g.fillRoundedRectangle (r, 14);
-        g.setColour (Colour (isMouseButtonDown() ? 0xff555555 : 0xffd0d0d0)); g.fillEllipse (r.reduced (12));
+        auto r = getLocalBounds().toFloat().reduced (5.0f);
+        auto c = r.getCentre();
+        g.setColour (Colour (0xff171b22)); g.fillEllipse (r);
+        g.setColour (Colour (0xff858d96)); g.drawEllipse (r.reduced (2.0f), 3.0f);
+        auto ring = r.reduced (10.0f);
+        g.setColour (Colour (0xffc4cbd1)); g.fillEllipse (ring);
+        g.setColour (Colour (0xff555d66)); g.drawEllipse (ring.reduced (3.0f), 2.0f);
+        auto cap = ring.reduced (12.0f);
+        g.setColour (Colour (0xffd9dee3)); g.fillEllipse (cap);
+        g.setColour (Colour (0xfff4f6f8)); g.drawEllipse (cap.reduced (2.0f), 1.5f);
+        if (isMouseButtonDown())
+        {
+            g.setColour (Colour (0xff68727c).withAlpha (0.45f));
+            g.fillEllipse (cap.reduced (4.0f));
+        }
     }
 };
 
