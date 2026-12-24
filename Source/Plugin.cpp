@@ -33,7 +33,7 @@ struct Line
 
 struct Amp : AudioProcessor
 {
-    APVTS apvts { *this, nullptr, "EMBER", layout() };
+    APVTS apvts { *this, nullptr, "THREMOON", layout() };
     Line pre[2], vib[2], fdn[8], diff[2][3], pitch[2];
     float damp[8] {}, apx[2][40] {}, apy[2][40] {}, fb[2] {}, lfo = 0, phase = 0;
     dsp::IIR::Filter<float> lo[2], hi[2];
@@ -172,7 +172,7 @@ struct Amp : AudioProcessor
 
     AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const String getName() const override { return "Emberfield"; }
+    const String getName() const override { return "Thremoon"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 40.0; }
@@ -184,7 +184,7 @@ struct Amp : AudioProcessor
     void getStateInformation (MemoryBlock& m) override { if (auto x = apvts.copyState().createXml()) copyXmlToBinary (*x, m); }
     void setStateInformation (const void* d, int n) override
     {
-        if (auto x = getXmlFromBinary (d, n)) if (x->hasTagName ("EMBER")) apvts.replaceState (ValueTree::fromXml (*x));
+        if (auto x = getXmlFromBinary (d, n)) if (x->hasTagName ("THREMOON")) apvts.replaceState (ValueTree::fromXml (*x));
     }
 };
 
@@ -246,7 +246,7 @@ struct Editor : AudioProcessorEditor, Timer
     Switch3 verb, io, mod; Foot fav, on;
     TextButton load { "LOAD" }, save { "SAVE" };
     std::unique_ptr<FileChooser> chooser;
-    File folder = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Emberfield Presets");
+    File folder = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Thremoon Presets");
 
     Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB"),
         io (*a.apvts.getParameter ("io"), "MONO / STEREO"), mod (*a.apvts.getParameter ("mod"), "MOD")
@@ -287,7 +287,7 @@ struct Editor : AudioProcessorEditor, Timer
                 amp.apvts.state.setProperty ("favOn", false, nullptr);
             });
         m.addSectionHeader ("My presets");
-        for (auto f : folder.findChildFiles (File::findFiles, false, "*.ember"))
+        for (auto f : folder.findChildFiles (File::findFiles, false, "*.thremoon"))
             m.addItem (f.getFileNameWithoutExtension(), [this, f] { loadText (f.loadFileAsString()); });
         m.addSeparator(); m.addItem ("Browse...", [this] { choose (false); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (load));
@@ -295,7 +295,7 @@ struct Editor : AudioProcessorEditor, Timer
     void choose (bool saving)
     {
         folder.createDirectory();
-        chooser = std::make_unique<FileChooser> ("Preset", folder, "*.ember");
+        chooser = std::make_unique<FileChooser> ("Preset", folder, "*.thremoon");
         const int flags = saving ? FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting : FileBrowserComponent::openMode;
         chooser->launchAsync (flags | FileBrowserComponent::canSelectFiles, [this, saving] (const FileChooser& fc)
         {
@@ -320,7 +320,7 @@ struct Editor : AudioProcessorEditor, Timer
     {
         g.fillAll (Colour (0xff2b1d2e));
         g.setColour (Colour (0xfff3e6c8));
-        g.setFont (FontOptions (38.0f, Font::italic)); g.drawText ("Emberfield", 0, 20, 880, 46, Justification::centred);
+        g.setFont (FontOptions (38.0f, Font::italic)); g.drawText ("Thremoon", 0, 20, 880, 46, Justification::centred);
         g.setFont (15.0f);
         for (int i = 0; i < 6; ++i) g.drawText (knobNames[i], 40 + i * 137, 192, 115, 20, Justification::centred);
         g.drawText ("FAV", 20, 318, 90, 20, Justification::centred);
