@@ -203,6 +203,12 @@ struct Amp : AudioProcessor
             for (int i = 0; i < 8; ++i) fdn[i].write (feed[i & 1] * 0.35f + r[i] - sum * 0.25f);
 
             phase += 1.0f / win; if (phase >= 1) phase -= 1;
+            // If the reverb tail itself is already loud, reduce only the
+            // pitch-shifted regeneration feeding back into the input. This
+            // prevents the shimmer cross-loop from building energy after the
+            // player stops, while leaving the main DECAY feedback path intact.
+            const float wetFeedbackPeak = jmax (std::abs (out[0]), std::abs (out[1]));
+            const float shimmerGuard = 1.0f / jmax (1.0f, wetFeedbackPeak / 0.45f);
             for (int c = 0; c < 2; ++c)
             {
                 pitch[c].write (out[c]);
@@ -212,7 +218,7 @@ struct Amp : AudioProcessor
                     const float q = std::fmod (phase + o, 1.0f);
                     up += pitch[c].read (1.0f + (1 - q) * win) * std::sin (MathConstants<float>::pi * q);
                 }
-                fb[c] = std::tanh (up) * shimmerFeedback.getNextValue();
+                fb[c] = std::tanh (up) * shimmerFeedback.getNextValue() * shimmerGuard;
             }
             const float dg = dry.getNextValue(), wg = wet.getNextValue();
             float w[2];
