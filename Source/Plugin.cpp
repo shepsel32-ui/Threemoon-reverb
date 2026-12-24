@@ -375,7 +375,10 @@ struct Look : LookAndFeel_V4
         // Show the live SHIMMER amount directly on its knob face.
         if (slider.getName() == "SHIMMER")
         {
-            const int shimmerPercent = roundToInt (slider.getRange().convertTo0to1 (slider.getValue()) * 100.0);
+            const double shimmerRange = slider.getMaximum() - slider.getMinimum();
+            const int shimmerPercent = shimmerRange > 0.0
+                ? jlimit (0, 100, roundToInt ((slider.getValue() - slider.getMinimum()) / shimmerRange * 100.0))
+                : 0;
             g.setColour (Colour (0xff25313d));
             g.setFont (FontOptions (22.0f, Font::bold));
             g.drawText (String (shimmerPercent) + "%", face.toNearestInt(), Justification::centred, false);
