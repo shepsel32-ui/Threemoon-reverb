@@ -215,7 +215,7 @@ struct Switch3 : Component
         for (int i = 0; i < 3; ++i)
         {
             g.setColour (Colour (0xfff7f8fb).withAlpha (i == index ? 1.0f : 0.72f));
-            const int tx = labelsLeft ? 0 : 82;
+            const int tx = labelsLeft ? 0 : 98;
             g.drawText (names[i].toLowerCase(), tx, 30 + i * 29, 62, 25,
                         labelsLeft ? Justification::centredRight : Justification::centredLeft);
         }
@@ -358,7 +358,7 @@ struct Editor : AudioProcessorEditor, Timer
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
         for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
-        verb.setBounds (285, 112, 145, 125); mod.setBounds (430, 112, 145, 125);
+        verb.setBounds (285, 112, 145, 125); mod.setBounds (430, 112, 175, 125);
         io.setVisible (false);
         fav.setBounds (140, 650, 115, 115); on.setBounds (645, 650, 115, 115);
         load.setBounds (55, 835, 155, 32); save.setBounds (690, 835, 155, 32);
