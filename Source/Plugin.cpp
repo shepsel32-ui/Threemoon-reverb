@@ -60,8 +60,20 @@ struct Amp : AudioProcessor
     void favTap()
     {
         auto& s = apvts.state;
-        if (favOn()) { restore (s["prev"].toString()); s.setProperty ("favOn", false, nullptr); }
-        else if (s.hasProperty ("fav")) { s.setProperty ("prev", snapshot(), nullptr); restore (s["fav"].toString()); s.setProperty ("favOn", true, nullptr); }
+        if (favOn())
+        {
+            // Toggle favourite off and return to the sound that was active before it.
+            if (s.hasProperty ("prev")) restore (s["prev"].toString());
+            s.setProperty ("favOn", false, nullptr);
+        }
+        else
+        {
+            // If no favourite has been stored yet, use the current settings as it.
+            s.setProperty ("prev", snapshot(), nullptr);
+            if (! s.hasProperty ("fav")) s.setProperty ("fav", snapshot(), nullptr);
+            restore (s["fav"].toString());
+            s.setProperty ("favOn", true, nullptr);
+        }
     }
     void favHold()
     {
@@ -368,9 +380,22 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void led (Graphics& g, float x, float y, bool lit)
     {
-        if (lit) { g.setColour (Colour (0xffff7b35).withAlpha (0.28f)); g.fillEllipse (x - 19, y - 19, 38, 38); }
-        g.setColour (lit ? Colour (0xffff8a42) : Colour (0xff5a2d20)); g.fillEllipse (x - 9, y - 9, 18, 18);
-        g.setColour (Colour (0xffffd0a0).withAlpha (lit ? 0.9f : 0.25f)); g.drawEllipse (x - 9, y - 9, 18, 18, 1.0f);
+        // Red indicator with a soft red halo while active.
+        if (lit)
+        {
+            g.setColour (Colour (0xffff101c).withAlpha (0.10f)); g.fillEllipse (x - 27, y - 27, 54, 54);
+            g.setColour (Colour (0xffff1824).withAlpha (0.18f)); g.fillEllipse (x - 21, y - 21, 42, 42);
+            g.setColour (Colour (0xffff2028).withAlpha (0.30f)); g.fillEllipse (x - 15, y - 15, 30, 30);
+        }
+        g.setColour (lit ? Colour (0xffff202b) : Colour (0xff542027));
+        g.fillEllipse (x - 9, y - 9, 18, 18);
+        g.setColour (lit ? Colour (0xffffb0b5) : Colour (0xff82434a).withAlpha (0.45f));
+        g.drawEllipse (x - 9, y - 9, 18, 18, 1.0f);
+        if (lit)
+        {
+            g.setColour (Colour (0xffffe2e4).withAlpha (0.75f));
+            g.fillEllipse (x - 4.0f, y - 5.0f, 5.0f, 4.0f);
+        }
     }
     void paint (Graphics& g) override
     {
