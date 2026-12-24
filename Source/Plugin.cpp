@@ -230,12 +230,26 @@ struct Look : LookAndFeel_V4
 {
     void drawRotarySlider (Graphics& g, int x, int y, int w, int h, float p, float a, float b, Slider&) override
     {
-        auto r = Rectangle<int> (x, y, w, h).toFloat().reduced (6);
-        g.setColour (Colour (0xffb08d57)); g.fillEllipse (r);
-        g.setColour (Colour (0xff17121a)); g.fillEllipse (r.reduced (6));
-        const float t = a + p * (b - a);
-        g.setColour (Colour (0xffffb347));
-        g.drawLine ({ r.getCentre().getPointOnCircumference (10, t), r.getCentre().getPointOnCircumference (r.getWidth() * 0.43f, t) }, 4.0f);
+        auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.0f);
+        auto c = r.getCentre();
+        g.setColour (Colour (0xff080b12)); g.fillEllipse (r);
+        g.setColour (Colour (0xff303640)); g.drawEllipse (r.reduced (2.0f), 2.0f);
+        auto inner = r.reduced (17.0f);
+        g.setColour (Colour (0xffaeb5bd)); g.fillEllipse (inner);
+        g.setColour (Colour (0xffe5e8eb)); g.drawEllipse (inner.reduced (2.0f), 1.5f);
+        g.setColour (Colour (0xff7f8992));
+        for (int i = 0; i < 12; ++i)
+        {
+            const float angle = MathConstants<float>::twoPi * (float) i / 12.0f;
+            auto p1 = c.getPointOnCircumference (inner.getWidth() * 0.12f, angle);
+            auto p2 = c.getPointOnCircumference (inner.getWidth() * 0.43f, angle);
+            g.drawLine ({ p1, p2 }, 0.7f);
+        }
+        const float angle = a + p * (b - a);
+        auto p1 = c.getPointOnCircumference (r.getWidth() * 0.32f, angle);
+        auto p2 = c.getPointOnCircumference (r.getWidth() * 0.47f, angle);
+        g.setColour (Colours::white); g.drawLine ({ p1, p2 }, 5.0f);
+        g.setColour (Colour (0xffd8dde2)); g.fillEllipse (Rectangle<float> (5, 5).withCentre (p2));
     }
 };
 
@@ -244,32 +258,37 @@ struct Editor : AudioProcessorEditor, Timer
     Amp& amp; Look look;
     Slider knobs[6]; OwnedArray<APVTS::SliderAttachment> links;
     Switch3 verb, io, mod; Foot fav, on;
-    TextButton load { "LOAD" }, save { "SAVE" };
+    TextButton load { "LOAD PRESET" }, save { "SAVE PRESET" };
     std::unique_ptr<FileChooser> chooser;
     File folder = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Thremoon Presets");
 
     Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB"),
-        io (*a.apvts.getParameter ("io"), "MONO / STEREO"), mod (*a.apvts.getParameter ("mod"), "MOD")
+        io (*a.apvts.getParameter ("io"), "I/O"), mod (*a.apvts.getParameter ("mod"), "MOD")
     {
         setLookAndFeel (&look);
+        const Rectangle<int> bounds[] = {
+            { 65, 105, 155, 155 }, { 65, 330, 155, 155 }, { 270, 330, 155, 155 },
+            { 475, 330, 155, 155 }, { 680, 330, 155, 155 }, { 680, 105, 155, 155 }
+        };
         for (int i = 0; i < 6; ++i)
         {
             knobs[i].setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
             knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
             knobs[i].setPopupDisplayEnabled (true, false, this);
-            addAndMakeVisible (knobs[i]); knobs[i].setBounds (40 + i * 137, 90, 115, 100);
+            addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
-        for (Component* c : std::initializer_list<Component*> { &verb, &io, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
-        verb.setBounds (170, 230, 140, 110); io.setBounds (390, 230, 140, 110); mod.setBounds (610, 230, 140, 110);
-        fav.setBounds (60, 375, 90, 90); on.setBounds (730, 375, 90, 90);
-        load.setBounds (60, 480, 90, 32); save.setBounds (730, 480, 90, 32);
+        for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save }) addAndMakeVisible (c);
+        verb.setBounds (330, 120, 145, 125); mod.setBounds (500, 120, 145, 125);
+        io.setVisible (false);
+        fav.setBounds (145, 700, 105, 105); on.setBounds (630, 700, 105, 105);
+        load.setBounds (65, 830, 175, 38); save.setBounds (640, 830, 175, 38);
         fav.tap = [this] { amp.favTap(); };
         fav.hold = [this] { amp.favHold(); };
         on.tap = [this] { amp.set ("on", amp.v ("on") > 0.5f ? 0.0f : 1.0f); };
         load.onClick = [this] { presetList(); };
         save.onClick = [this] { choose (true); };
-        setSize (880, 530); startTimerHz (30);
+        setSize (900, 900); startTimerHz (30);
     }
     ~Editor() override { setLookAndFeel (nullptr); }
 
@@ -308,24 +327,37 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void timerCallback() override
     {
-        for (auto* s : { &verb, &io, &mod }) { s->pos += ((float) s->index - s->pos) * 0.4f; s->repaint(); }
+        for (auto* s : { &verb, &mod }) { s->pos += ((float) s->index - s->pos) * 0.4f; s->repaint(); }
         repaint();
     }
-    void led (Graphics& g, float x, bool lit)
+    void led (Graphics& g, float x, float y, bool lit)
     {
-        if (lit) { g.setColour (Colours::red.withAlpha (0.3f)); g.fillEllipse (x - 17, 338, 34, 34); }
-        g.setColour (lit ? Colours::red : Colour (0xff3a1515)); g.fillEllipse (x - 9, 346, 18, 18);
+        if (lit) { g.setColour (Colour (0xffff7b35).withAlpha (0.28f)); g.fillEllipse (x - 19, y - 19, 38, 38); }
+        g.setColour (lit ? Colour (0xffff8a42) : Colour (0xff5a2d20)); g.fillEllipse (x - 9, y - 9, 18, 18);
+        g.setColour (Colour (0xffffd0a0).withAlpha (lit ? 0.9f : 0.25f)); g.drawEllipse (x - 9, y - 9, 18, 18, 1.0f);
     }
     void paint (Graphics& g) override
     {
-        g.fillAll (Colour (0xff2b1d2e));
-        g.setColour (Colour (0xfff3e6c8));
-        g.setFont (FontOptions (38.0f, Font::italic)); g.drawText ("Thremoon", 0, 20, 880, 46, Justification::centred);
-        g.setFont (15.0f);
-        for (int i = 0; i < 6; ++i) g.drawText (knobNames[i], 40 + i * 137, 192, 115, 20, Justification::centred);
-        g.drawText ("FAV", 20, 318, 90, 20, Justification::centred);
-        g.drawText ("ON", 700, 318, 90, 20, Justification::centred);
-        led (g, 105, amp.favOn()); led (g, 775, amp.v ("on") > 0.5f);
+        auto area = getLocalBounds().toFloat();
+        ColourGradient blue (Colour (0xff0877df), 0, 0, Colour (0xff0050b5), (float) getWidth(), (float) getHeight(), false);
+        blue.addColour (0.45, Colour (0xff0870d2)); blue.addColour (1.0, Colour (0xff00449c));
+        g.setGradientFill (blue); g.fillRoundedRectangle (area.reduced (5), 18.0f);
+        g.setColour (Colour (0xff55aaff).withAlpha (0.55f)); g.drawRoundedRectangle (area.reduced (7), 16.0f, 3.0f);
+        g.setColour (Colour (0xffeaf4ff)); g.setFont (FontOptions (knobNames[0] == nullptr ? 16.0f : 18.0f, Font::bold));
+        g.drawText ("DECAY", 65, 265, 155, 30, Justification::centred);
+        g.drawText ("PRE-DELAY", 65, 490, 155, 30, Justification::centred);
+        g.drawText ("LOW", 270, 490, 155, 30, Justification::centred);
+        g.drawText ("HIGH", 475, 490, 155, 30, Justification::centred);
+        g.drawText ("SHIMMER", 680, 490, 155, 30, Justification::centred);
+        g.drawText ("MIX", 680, 265, 155, 30, Justification::centred);
+        g.setFont (FontOptions (42.0f, Font::italic));
+        g.drawText ("THREMOON", 250, 600, 400, 58, Justification::centred);
+        g.setFont (FontOptions (15.0f, Font::bold));
+        g.drawText ("REVERB", 340, 655, 220, 24, Justification::centred);
+        g.setFont (FontOptions (18.0f, Font::bold));
+        g.drawText ("FAV", 145, 660, 105, 25, Justification::centred);
+        g.drawText ("ON", 630, 660, 105, 25, Justification::centred);
+        led (g, 197, 690, amp.favOn()); led (g, 682, 690, amp.v ("on") > 0.5f);
     }
 };
 
