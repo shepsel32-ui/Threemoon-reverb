@@ -14,3 +14,9 @@ GitHub Actions builds Windows, macOS, and Linux versions when code is pushed. Do
 VST2 is not enabled by default. It requires an existing Steinberg VST2 SDK and an appropriate licence.
 
 JUCE is available under the AGPLv3 or a commercial licence.
+
+## Current interface controls
+
+- DECAY, PRE-DELAY, LOW, HIGH, MIX and SHIMMER knobs are driven by their live APVTS parameter values and rotate across the 7-to-5 o'clock sweep.
+- VERB and MOD use enlarged versions of the original selector artwork and retain three selectable states.
+- Selector labels are repositioned in the editor while preserving the supplied faceplate image.
