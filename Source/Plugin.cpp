@@ -268,14 +268,69 @@ struct Amp : AudioProcessor
     }
 };
 
+struct KnobHit : Component
+{
+    RangedAudioParameter* parameter = nullptr;
+    float startValue = 0.0f;
+    int startY = 0;
+    bool gesture = false;
+
+    void setParameter (RangedAudioParameter& p) { parameter = &p; }
+    void mouseDown (const MouseEvent& e) override
+    {
+        if (parameter == nullptr) return;
+        startValue = parameter->getValue();
+        startY = e.getScreenPosition().getY();
+        gesture = true;
+        parameter->beginChangeGesture();
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        if (parameter == nullptr || ! gesture) return;
+        const float delta = (float) (startY - e.getScreenPosition().getY());
+        const float normalized = jlimit (0.0f, 1.0f, startValue + delta / 240.0f);
+        parameter->setValueNotifyingHost (normalized);
+    }
+    void mouseUp (const MouseEvent&) override
+    {
+        if (parameter != nullptr && gesture) parameter->endChangeGesture();
+        gesture = false;
+    }
+    void paint (Graphics&) override {}
+};
+
 struct Switch3 : Component
 {
-    float pos = 0; int index = 0; String title; StringArray names; bool labelsLeft = false;
+    int index = 0, startIndex = 0, startY = 0;
+    bool dragged = false;
     ParameterAttachment att;
-    Switch3 (RangedAudioParameter& p, String t, bool left) : title (t), names (p.getAllValueStrings()), labelsLeft (left),
-        att (p, [this] (float x) { index = roundToInt (x); }) { att.sendInitialUpdate(); pos = (float) index; }
-    void mouseDown (const MouseEvent& e) override { att.setValueAsCompleteGesture ((float) jlimit (0, 2, roundToInt ((e.y - 35.0f) / 29.0f))); }
-    void mouseDrag (const MouseEvent& e) override { mouseDown (e); }
+
+    explicit Switch3 (RangedAudioParameter& p)
+        : att (p, [this] (float x) { index = roundToInt (x); })
+    {
+        att.sendInitialUpdate();
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        startIndex = index;
+        startY = e.getScreenPosition().getY();
+        dragged = false;
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        const int delta = startY - e.getScreenPosition().getY();
+        if (std::abs (delta) >= 8)
+        {
+            if (! dragged) { att.beginGesture(); dragged = true; }
+            const int next = jlimit (0, 2, startIndex + roundToInt ((float) delta / 24.0f));
+            att.setValueAsPartOfGesture ((float) next);
+        }
+    }
+    void mouseUp (const MouseEvent&) override
+    {
+        if (dragged) att.endGesture();
+        else att.setValueAsCompleteGesture ((float) ((index + 1) % 3));
+    }
     void paint (Graphics&) override {}
 };
 
@@ -311,7 +366,7 @@ struct Look : LookAndFeel_V4
 struct Editor : AudioProcessorEditor, Timer
 {
     Amp& amp; Look look;
-    Slider knobs[6]; OwnedArray<APVTS::SliderAttachment> links;
+    KnobHit knobs[6];
     Switch3 verb, io, mod; Foot fav, on;
     TextButton load { "LOAD PRESET" }, save { "SAVE PRESET" };
     std::unique_ptr<FileChooser> chooser;
@@ -322,8 +377,8 @@ struct Editor : AudioProcessorEditor, Timer
     std::unique_ptr<FileChooser> shimmerChooser;
 
 
-    Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb"), "VERB", true),
-        io (*a.apvts.getParameter ("io"), "I/O", false), mod (*a.apvts.getParameter ("mod"), "MOD", false)
+    Editor (Amp& a) : AudioProcessorEditor (a), amp (a), verb (*a.apvts.getParameter ("verb")),
+        io (*a.apvts.getParameter ("io")), mod (*a.apvts.getParameter ("mod"))
     {
         setLookAndFeel (&look);
         // Enable the native bottom-right corner drag handle for resizing.
@@ -339,17 +394,10 @@ struct Editor : AudioProcessorEditor, Timer
         };
         for (int i = 0; i < 6; ++i)
         {
-            knobs[i].setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
-            // Set the rotary sweep explicitly: minimum at 7 o'clock, maximum at 5 o'clock.
-            knobs[i].setRotaryParameters (MathConstants<float>::pi * (2.0f / 3.0f),
-                                          MathConstants<float>::pi * (7.0f / 3.0f), true);
-            knobs[i].setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
-            knobs[i].setPopupDisplayEnabled (true, false, this);
-            addAndMakeVisible (knobs[i]); knobs[i].setBounds (bounds[i]);
-            // The artwork already contains the physical knobs. Keep this Slider
-            // as an invisible hit target so it controls the parameter without
-            // painting a second knob over the supplied faceplate.
-            links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
+            knobs[i].setParameter (*a.apvts.getParameter (knobIds[i]));
+            addAndMakeVisible (knobs[i]);
+            knobs[i].setBounds (bounds[i]);
+            knobs[i].setMouseCursor (MouseCursor::UpDownResizeCursor);
         }
         for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save })
         {
@@ -393,8 +441,8 @@ struct Editor : AudioProcessorEditor, Timer
             { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
         };
         for (int i = 0; i < 6; ++i) knobs[i].setBounds (scaled (bounds[i]));
-        verb.setBounds (scaled ({ 298, 112, 145, 125 }));
-        mod.setBounds (scaled ({ 453, 112, 175, 125 }));
+        verb.setBounds (scaled ({ 340, 160, 80, 80 }));
+        mod.setBounds (scaled ({ 497, 160, 80, 80 }));
         fav.setBounds (scaled ({ 133, 643, 115, 115 }));
         on.setBounds (scaled ({ 655, 643, 115, 115 }));
         load.setBounds (scaled ({ 55, 835, 155, 32 }));
@@ -594,24 +642,6 @@ struct Editor : AudioProcessorEditor, Timer
                 g.drawImageTransformed (knobArtwork, transform, false);
             }
         }
-
-        // Three-position selector levers follow the live VERB and MOD parameters.
-        auto drawSelector = [&g] (float cx, float cy, int choice)
-        {
-            const float offset = ((float) choice - 1.0f) * 9.0f;
-            g.setColour (Colour (0xff11151b));
-            g.fillEllipse (cx - 15.0f, cy - 15.0f, 30.0f, 30.0f);
-            g.setColour (Colour (0xffcbd1d8));
-            g.drawEllipse (cx - 13.0f, cy - 13.0f, 26.0f, 26.0f, 2.0f);
-            g.setColour (Colour (0xff4a515a));
-            g.drawLine (cx, cy + 3.0f, cx + offset, cy - 12.0f, 6.0f);
-            g.setColour (Colour (0xffe8edf2));
-            g.drawLine (cx, cy + 2.0f, cx + offset, cy - 12.0f, 3.0f);
-            g.setColour (Colour (0xfff5f7fa));
-            g.fillEllipse (cx + offset - 5.0f, cy - 18.0f, 10.0f, 10.0f);
-        };
-        drawSelector (380.0f, 200.0f, roundToInt (amp.v ("verb")));
-        drawSelector (537.0f, 200.0f, roundToInt (amp.v ("mod")));
 
         led (g, 193.0f, 594.0f, amp.favOn());
         led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
