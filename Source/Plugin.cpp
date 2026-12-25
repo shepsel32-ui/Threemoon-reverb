@@ -439,7 +439,7 @@ struct Editor : AudioProcessorEditor, Timer
         // are painted on top of the artwork.
         const Rectangle<int> bounds[] = {
             { 100, 140, 155, 155 }, { 100, 340, 155, 155 }, { 277, 287, 155, 155 },
-            { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
+            { 455, 287, 155, 155 }, { 622, 140, 155, 155 }, { 622, 342, 155, 155 }
         };
         for (int i = 0; i < 6; ++i) knobs[i].setBounds (scaled (bounds[i]));
         verb.setBounds (scaled ({ 334, 143, 72, 78 }));
@@ -610,21 +610,22 @@ struct Editor : AudioProcessorEditor, Timer
         // old positions from nearby clean galaxy texture, then redrawing the labels.
         if (originalArtwork.isValid())
         {
-            g.drawImage (originalArtwork, 286, 139, 70, 88, 220, 139, 70, 88);
-            g.drawImage (originalArtwork, 550, 139, 70, 88, 445, 139, 70, 88);
-            g.setColour (Colours::white);
-            g.setFont (Font ("Georgia", 19.0f, Font::plain));
-            g.drawText ("plate", 286, 139, 68, 25, Justification::left);
-            g.drawText ("room", 286, 170, 68, 25, Justification::left);
-            g.drawText ("spring", 286, 201, 68, 25, Justification::left);
-            g.drawText ("off", 558, 139, 68, 25, Justification::left);
-            g.drawText ("light", 558, 170, 68, 25, Justification::left);
-            g.drawText ("deep", 558, 201, 68, 25, Justification::left);
-
             // Enlarge the two original selector artworks in place, covering the
             // original small switches while preserving their existing designs.
             g.drawImage (originalArtwork, 334, 143, 72, 78, 344, 153, 48, 52);
             g.drawImage (originalArtwork, 490, 138, 72, 86, 501, 145, 50, 60);
+
+            // The labels sit just outside the enlarged switches.
+            g.drawImage (originalArtwork, 294, 139, 62, 88, 220, 139, 62, 88);
+            g.drawImage (originalArtwork, 558, 139, 62, 88, 445, 139, 62, 88);
+            g.setColour (Colours::white);
+            g.setFont (Font ("Georgia", 19.0f, Font::plain));
+            g.drawText ("plate", 280, 139, 60, 25, Justification::left);
+            g.drawText ("room", 280, 170, 60, 25, Justification::left);
+            g.drawText ("spring", 280, 201, 60, 25, Justification::left);
+            g.drawText ("off", 562, 139, 60, 25, Justification::left);
+            g.drawText ("light", 562, 170, 60, 25, Justification::left);
+            g.drawText ("deep", 562, 201, 60, 25, Justification::left);
         }
 
         static const Image knobArtwork = [] ()
