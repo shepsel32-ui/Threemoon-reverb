@@ -286,91 +286,27 @@ struct Foot : Component, Timer
     {
         held = false;
         if (hold != nullptr) startTimer (800);
-        repaint();
     }
     void mouseUp (const MouseEvent&) override
     {
         stopTimer();
         if (! held && tap != nullptr) tap();
-        repaint();
     }
     void timerCallback() override
     {
         stopTimer();
         held = true;
         if (hold != nullptr) hold();
-        repaint();
     }
-    void paint (Graphics& g) override
-    {
-        auto r = getLocalBounds().toFloat().reduced (5.0f);
-        auto ring = r.reduced (2.0f);
-        g.setColour (Colour (0xff090c12)); g.fillEllipse (r);
-        g.setGradientFill (ColourGradient (Colour (0xfff4f6f8), ring.getX(), ring.getY(),
-                                           Colour (0xff666e77), ring.getRight(), ring.getBottom(), true));
-        g.fillEllipse (ring);
-        g.setColour (Colour (0xff333a43)); g.drawEllipse (ring.reduced (3.0f), 3.0f);
-        auto inner = ring.reduced (10.0f);
-        g.setGradientFill (ColourGradient (Colour (0xfffafbfc), inner.getX(), inner.getY(),
-                                           Colour (0xff929aa2), inner.getRight(), inner.getBottom(), true));
-        g.fillEllipse (inner);
-        g.setColour (Colour (0xff5c646d)); g.drawEllipse (inner.reduced (3.0f), 2.0f);
-        if (isMouseButtonDown()) { g.setColour (Colours::black.withAlpha (0.16f)); g.fillEllipse (inner.reduced (5.0f)); }
-    }
-};
+    void paint (Graphics&) override {}
+}
 
 struct Look : LookAndFeel_V4
 {
-    void drawRotarySlider (Graphics& g, int x, int y, int w, int h, float p, float a, float b, Slider& slider) override
-    {
-        auto r = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (8.0f);
-        auto c = r.getCentre();
-        Path scalloped;
-        for (int i = 0; i <= 120; ++i)
-        {
-            const float t = MathConstants<float>::twoPi * (float) i / 120.0f;
-            const float radius = 0.965f + 0.035f * std::cos (t * 10.0f);
-            Point<float> q (c.x + std::cos (t) * r.getWidth() * 0.5f * radius,
-                            c.y + std::sin (t) * r.getHeight() * 0.5f * radius);
-            if (i == 0) scalloped.startNewSubPath (q); else scalloped.lineTo (q);
-        }
-        scalloped.closeSubPath();
-        g.setColour (Colour (0xff05070b)); g.fillPath (scalloped);
-        g.setColour (Colour (0xff252b34)); g.strokePath (scalloped, PathStrokeType (3.0f));
-        auto rim = r.reduced (9.0f);
-        g.setGradientFill (ColourGradient (Colour (0xff4a515b), rim.getX(), rim.getY(),
-                                           Colour (0xff080b10), rim.getRight(), rim.getBottom(), false));
-        g.fillEllipse (rim);
-        auto face = r.reduced (27.0f);
-        g.setGradientFill (ColourGradient (Colour (0xfff3f4f5), face.getX(), face.getY(),
-                                           Colour (0xffaeb4ba), face.getRight(), face.getBottom(), true));
-        g.fillEllipse (face);
-        g.setColour (Colour (0xff858c93)); g.drawEllipse (face.reduced (1.5f), 1.4f);
-        // Keep the silver centre smooth like the reference pedal (no radial spokes).
-        g.setColour (Colour (0xffffffff).withAlpha (0.16f));
-        g.drawEllipse (face.reduced (5.0f), 1.0f);
-
-
-        // One short white position marker on the black outer grip.
-        const float angle = a + p * (b - a);
-        const float markerRadius = r.getWidth() * 0.435f;
-        Point<float> markerCentre (c.x + std::cos (angle) * markerRadius,
-                                   c.y + std::sin (angle) * markerRadius);
-        Path markerShadow;
-        markerShadow.addRoundedRectangle (-3.7f, -10.7f, 7.4f, 21.4f, 1.8f);
-        markerShadow.applyTransform (AffineTransform::rotation (angle + MathConstants<float>::halfPi,
-                                                                markerCentre.x, markerCentre.y));
-        g.setColour (Colour (0xff05070b));
-        g.fillPath (markerShadow);
-
-        Path marker;
-        marker.addRoundedRectangle (-2.5f, -9.5f, 5.0f, 19.0f, 1.4f);
-        marker.applyTransform (AffineTransform::rotation (angle + MathConstants<float>::halfPi,
-                                                          markerCentre.x, markerCentre.y));
-        g.setColour (Colours::white);
-        g.fillPath (marker);
-    }
-};
+    void drawRotarySlider (Graphics&, int, int, int, int, float, float, float, Slider&) override {}
+    void drawButtonBackground (Graphics&, Button&, const Colour&, bool, bool) override {}
+    void drawButtonText (Graphics&, TextButton&, bool, bool) override {}
+}
 
 struct Editor : AudioProcessorEditor, Timer
 {
@@ -413,7 +349,6 @@ struct Editor : AudioProcessorEditor, Timer
             // The artwork already contains the physical knobs. Keep this Slider
             // as an invisible hit target so it controls the parameter without
             // painting a second knob over the supplied faceplate.
-            knobs[i].setAlpha (0.0f);
             links.add (new APVTS::SliderAttachment (a.apvts, knobIds[i], knobs[i]));
         }
         for (Component* c : std::initializer_list<Component*> { &verb, &mod, &fav, &on, &load, &save })
@@ -421,7 +356,6 @@ struct Editor : AudioProcessorEditor, Timer
             addAndMakeVisible (c);
             // The switch, footswitch and preset artwork is also printed on
             // the faceplate. These components remain interactive hit targets only.
-            c->setAlpha (0.0f);
         }
         io.setVisible (false);
         fav.tap = [this] { amp.favTap(); };
@@ -650,8 +584,8 @@ struct Editor : AudioProcessorEditor, Timer
             {
                 const float cx = knobCentres[i][0], cy = knobCentres[i][1];
                 const float p = jlimit (0.0f, 1.0f, amp.v (knobIds[i]) / 10.0f);
-                const float angle = MathConstants<float>::pi * 0.75f
-                                  + p * MathConstants<float>::pi * 1.5f;
+                const float angle = MathConstants<float>::pi * (5.0f / 12.0f)
+                                  + p * MathConstants<float>::pi * (5.0f / 3.0f);
                 const auto transform = AffineTransform::translation
                     (-knobArtwork.getWidth() * 0.5f, -knobArtwork.getHeight() * 0.5f)
                     .scaled (imageScale)
