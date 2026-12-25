@@ -594,6 +594,27 @@ struct Editor : AudioProcessorEditor, Timer
                 g.drawImageTransformed (knobArtwork, transform, false);
             }
         }
+
+        // Three-position selector levers follow the live VERB and MOD parameters.
+        auto drawSelector = [&g] (float cx, float cy, int choice)
+        {
+            const float offset = ((float) choice - 1.0f) * 9.0f;
+            g.setColour (Colour (0xff11151b));
+            g.fillEllipse (cx - 15.0f, cy - 15.0f, 30.0f, 30.0f);
+            g.setColour (Colour (0xffcbd1d8));
+            g.drawEllipse (cx - 13.0f, cy - 13.0f, 26.0f, 26.0f, 2.0f);
+            g.setColour (Colour (0xff4a515a));
+            g.drawLine (cx, cy + 3.0f, cx + offset, cy - 12.0f, 6.0f);
+            g.setColour (Colour (0xffe8edf2));
+            g.drawLine (cx, cy + 2.0f, cx + offset, cy - 12.0f, 3.0f);
+            g.setColour (Colour (0xfff5f7fa));
+            g.fillEllipse (cx + offset - 5.0f, cy - 18.0f, 10.0f, 10.0f);
+        };
+        drawSelector (380.0f, 200.0f, roundToInt (amp.v ("verb")));
+        drawSelector (537.0f, 200.0f, roundToInt (amp.v ("mod")));
+
+        led (g, 193.0f, 594.0f, amp.favOn());
+        led (g, 713.0f, 594.0f, amp.v ("on") > 0.5f);
     }
 };
 
