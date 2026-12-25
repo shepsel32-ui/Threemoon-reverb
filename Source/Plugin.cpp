@@ -566,13 +566,8 @@ struct Editor : AudioProcessorEditor, Timer
     }
     void timerCallback() override
     {
-        for (auto* s : { &verb, &mod })
-        {
-            const float target = (float) s->index;
-            s->pos += (target - s->pos) * 0.24f;
-            if (std::abs (target - s->pos) < 0.001f) s->pos = target;
-            s->repaint();
-        }
+        // Switches use the original selector artwork as their visible controls.
+        // No extra animated switch marks are drawn over the faceplate.
         repaint();
     }
     void led (Graphics& g, float x, float y, bool lit)
