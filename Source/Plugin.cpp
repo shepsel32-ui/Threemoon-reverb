@@ -299,14 +299,14 @@ struct Foot : Component, Timer
         if (hold != nullptr) hold();
     }
     void paint (Graphics&) override {}
-}
+};
 
 struct Look : LookAndFeel_V4
 {
     void drawRotarySlider (Graphics&, int, int, int, int, float, float, float, Slider&) override {}
     void drawButtonBackground (Graphics&, Button&, const Colour&, bool, bool) override {}
     void drawButtonText (Graphics&, TextButton&, bool, bool) override {}
-}
+};
 
 struct Editor : AudioProcessorEditor, Timer
 {
