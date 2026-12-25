@@ -3,14 +3,14 @@
 using namespace juce;
 using APVTS = AudioProcessorValueTreeState;
 
-static const char* knobIds[] = { "decay", "predelay", "low", "high", "shimmer", "mix" };
+static const char* knobIds[] = { "decay", "predelay", "low", "high", "mix", "shimmer" };
 static const char* knobNames[] = { "DECAY", "PRE-DELAY", "LOW", "HIGH", "SHIMMER", "MIX" };
 static const char* soundIds[] = { "decay", "predelay", "low", "high", "shimmer", "mix", "verb", "io", "mod", "on" };
 
 static APVTS::ParameterLayout layout()
 {
     APVTS::ParameterLayout l;
-    const float def[] = { 4, 1, 5, 5, 0, 3 };
+    const float def[] = { 4, 1, 5, 5, 3, 0 };
     for (int i = 0; i < 6; ++i) l.add (std::make_unique<AudioParameterFloat> (ParameterID { knobIds[i], 1 }, knobNames[i], 0.0f, 10.0f, def[i]));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "verb", 1 }, "Verb", StringArray { "Plate", "Room", "Spring" }, 0));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "io", 1 }, "I/O", StringArray { "Auto", "Mono", "Stereo" }, 0));
@@ -301,12 +301,13 @@ struct KnobHit : Component
 
 struct Switch3 : Component
 {
+    RangedAudioParameter& parameter;
     int index = 0, startIndex = 0, startY = 0;
     bool dragged = false;
     ParameterAttachment att;
 
     explicit Switch3 (RangedAudioParameter& p)
-        : att (p, [this] (float x) { index = roundToInt (x); })
+        : parameter (p), att (p, [this] (float x) { index = roundToInt (parameter.convertFrom0to1 (x)); })
     {
         att.sendInitialUpdate();
     }
@@ -323,13 +324,13 @@ struct Switch3 : Component
         {
             if (! dragged) { att.beginGesture(); dragged = true; }
             const int next = jlimit (0, 2, startIndex + roundToInt ((float) delta / 24.0f));
-            att.setValueAsPartOfGesture ((float) next);
+            att.setValueAsPartOfGesture (parameter.convertTo0to1 ((float) next));
         }
     }
     void mouseUp (const MouseEvent&) override
     {
         if (dragged) att.endGesture();
-        else att.setValueAsCompleteGesture ((float) ((index + 1) % 3));
+        else att.setValueAsCompleteGesture (parameter.convertTo0to1 ((float) ((index + 1) % 3)));
     }
     void paint (Graphics&) override {}
 };
@@ -390,7 +391,7 @@ struct Editor : AudioProcessorEditor, Timer
         // are painted on top of the artwork.
         const Rectangle<int> bounds[] = {
             { 100, 140, 155, 155 }, { 100, 340, 155, 155 }, { 277, 287, 155, 155 },
-            { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
+            { 455, 287, 155, 155 }, { 622, 140, 155, 155 }, { 622, 342, 155, 155 }
         };
         for (int i = 0; i < 6; ++i)
         {
@@ -441,8 +442,8 @@ struct Editor : AudioProcessorEditor, Timer
             { 455, 287, 155, 155 }, { 622, 342, 155, 155 }, { 622, 140, 155, 155 }
         };
         for (int i = 0; i < 6; ++i) knobs[i].setBounds (scaled (bounds[i]));
-        verb.setBounds (scaled ({ 340, 160, 80, 80 }));
-        mod.setBounds (scaled ({ 497, 160, 80, 80 }));
+        verb.setBounds (scaled ({ 334, 143, 72, 78 }));
+        mod.setBounds (scaled ({ 490, 138, 72, 86 }));
         fav.setBounds (scaled ({ 133, 643, 115, 115 }));
         on.setBounds (scaled ({ 655, 643, 115, 115 }));
         load.setBounds (scaled ({ 55, 835, 155, 32 }));
@@ -605,6 +606,27 @@ struct Editor : AudioProcessorEditor, Timer
         else
             g.fillAll (Colours::black);
 
+        // Move the baked-in selector labels slightly outward by repainting their
+        // old positions from nearby clean galaxy texture, then redrawing the labels.
+        if (originalArtwork.isValid())
+        {
+            g.drawImage (originalArtwork, 286, 139, 70, 88, 220, 139, 70, 88);
+            g.drawImage (originalArtwork, 550, 139, 70, 88, 445, 139, 70, 88);
+            g.setColour (Colours::white);
+            g.setFont (Font ("Georgia", 19.0f, Font::plain));
+            g.drawText ("plate", 286, 139, 68, 25, Justification::left);
+            g.drawText ("room", 286, 170, 68, 25, Justification::left);
+            g.drawText ("spring", 286, 201, 68, 25, Justification::left);
+            g.drawText ("off", 558, 139, 68, 25, Justification::left);
+            g.drawText ("light", 558, 170, 68, 25, Justification::left);
+            g.drawText ("deep", 558, 201, 68, 25, Justification::left);
+
+            // Enlarge the two original selector artworks in place, covering the
+            // original small switches while preserving their existing designs.
+            g.drawImage (originalArtwork, 334, 143, 72, 78, 344, 153, 48, 52);
+            g.drawImage (originalArtwork, 490, 138, 72, 86, 501, 145, 50, 60);
+        }
+
         static const Image knobArtwork = [] ()
         {
             MemoryOutputStream decoded;
@@ -615,9 +637,10 @@ struct Editor : AudioProcessorEditor, Timer
             return ImageFileFormat::loadFrom (decoded.getData(), decoded.getDataSize());
         } ();
 
+        // Position order matches DECAY, PRE-DELAY, LOW, HIGH, MIX, SHIMMER.
         const float knobCentres[6][2] = {
             { 178.0f, 216.0f }, { 178.0f, 416.0f }, { 354.0f, 365.0f },
-            { 533.0f, 365.0f }, { 700.0f, 420.0f }, { 700.0f, 216.0f }
+            { 533.0f, 365.0f }, { 700.0f, 216.0f }, { 700.0f, 420.0f }
         };
         if (knobArtwork.isValid())
         {
@@ -626,8 +649,11 @@ struct Editor : AudioProcessorEditor, Timer
             for (int i = 0; i < 6; ++i)
             {
                 const float cx = knobCentres[i][0], cy = knobCentres[i][1];
-                const float p = jlimit (0.0f, 1.0f, amp.v (knobIds[i]) / 10.0f);
-                const float angle = MathConstants<float>::pi * (5.0f / 12.0f)
+                // Read the live normalized APVTS value every frame. This keeps
+                // artwork synchronized with mouse edits, host automation and presets.
+                const float p = jlimit (0.0f, 1.0f, amp.apvts.getParameter (knobIds[i])->getValue());
+                // 7 o'clock minimum to 5 o'clock maximum (300-degree sweep).
+                const float angle = MathConstants<float>::pi * (7.0f / 6.0f)
                                   + p * MathConstants<float>::pi * (5.0f / 3.0f);
                 const auto transform = AffineTransform::translation
                     (-knobArtwork.getWidth() * 0.5f, -knobArtwork.getHeight() * 0.5f)
